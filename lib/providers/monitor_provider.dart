@@ -1,0 +1,314 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/remote_status.dart';
+import '../services/remote_status_service.dart';
+import '../services/ble_service.dart';
+import '../services/wifi_service.dart';
+import '../services/preferences_service.dart';
+import '../models/network_config.dart';
+import '../services/audio_streamer.dart';
+
+class MonitorProvider extends ChangeNotifier {
+  final RemoteStatusService _statusService = RemoteStatusService();
+
+  //------------------------------------
+  // State
+  //------------------------------------
+
+  bool audioEnabled = true;
+  bool cameraUp = false;
+  String cameraStatus = "";
+  String cameraUrl = "";
+  String cameraHealth = "";
+  String audioUrl = "";
+  String statusUrl = "";
+  String videoIp = "0.0.0.0";
+  double audioLevel = 0;
+  String cachedSsid = '';
+  String? discoveredPassword;
+
+  RemoteStatus remoteStatus = const RemoteStatus(
+    batteryLevel: 0,
+    charging: 0,
+    micSw: true,
+    videoSw: true,
+    videoAddr: "",
+    cameraStatus: "",
+  );
+
+  //Services
+  final BleService bleService = BleService();
+  final WifiService wifiService = WifiService();
+  late final AudioStreamer audioStreamer;
+
+  //------------------------------------
+  // Timers
+  //------------------------------------
+
+  Timer? _statusTimer;
+  Timer? _cameraTimer;
+  bool _statusRequestActive = false;
+  bool _cameraRequestActive = false;
+
+  final PreferencesService preferences = PreferencesService();
+
+  MonitorProvider() {
+    audioStreamer = AudioStreamer('');
+  }
+
+  //------------------------------------
+  // Startup
+  //------------------------------------
+
+  Future<void> start() async {
+    await loadCachedConfiguration();
+
+    final valid = await verifyCachedUrls();
+
+    if (!valid) {
+      await refreshUrlsFromBle();
+    }
+
+    _startRemotePolling();
+
+    _startCameraWatchdog();
+  }
+
+  Future<bool> verifyCachedUrls() async {
+    if (statusUrl.isEmpty) {
+      return false;
+    }
+
+    try {
+      final status = await _statusService.fetchStatus(statusUrl);
+      print("Verified cached status URL: $status");
+
+      updateRemoteStatus(status);
+
+      return true;
+    } catch (e) {
+      print("Error occurred while verifying cached URLs: $e");
+      return false;
+    }
+  }
+
+  Future<void> loadCachedConfiguration() async {
+    final config = await preferences.loadNetworkConfig();
+
+    cachedSsid = config.ssid;
+    audioUrl = config.audioUrl;
+    statusUrl = config.statusUrl;
+    cameraUrl = config.cameraUrl;
+    cameraHealth = config.cameraHealth;
+    videoIp = config.videoIp;
+
+    print(
+      "Loaded cached config: $cachedSsid, $audioUrl, $statusUrl, $cameraUrl, $cameraHealth, $videoIp",
+    );
+
+    if (audioUrl.isNotEmpty) {
+      audioStreamer.changeAudioUrl(audioUrl);
+    }
+
+    notifyListeners();
+  }
+  //------------------------------------
+  // Remote Status Polling
+  //------------------------------------
+
+  void _startRemotePolling() {
+    _statusTimer?.cancel();
+
+    fetchRemoteStatus();
+
+    _statusTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      fetchRemoteStatus();
+    });
+  }
+
+  Future<void> fetchRemoteStatus() async {
+    if (_statusRequestActive) {
+      return;
+    }
+
+    if (statusUrl.isEmpty) {
+      return;
+    }
+
+    _statusRequestActive = true;
+
+    try {
+      final status = await _statusService.fetchStatus(statusUrl);
+      print("Fetched remote status: $status");
+
+      updateRemoteStatus(status);
+    } catch (e) {
+      batteryStatusError(e.toString());
+    }
+
+    _statusRequestActive = false;
+  }
+
+  void updateRemoteStatus(RemoteStatus status) {
+    remoteStatus = status;
+
+    updateCameraUrl(status.videoAddr);
+
+    updateCameraStatus(status.cameraStatus);
+
+    notifyListeners();
+  }
+
+  void toggleAudio() {
+    audioEnabled = !audioEnabled;
+
+    audioStreamer.audioEnabled = audioEnabled;
+
+    notifyListeners();
+  }
+
+  void _startCameraWatchdog() {
+    _cameraTimer?.cancel();
+
+    _cameraTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      checkCamera();
+    });
+  }
+
+  Future<void> checkCamera() async {
+    if (_cameraRequestActive) {
+      return;
+    }
+
+    if (cameraHealth.isEmpty) {
+      return;
+    }
+
+    _cameraRequestActive = true;
+
+    try {
+      final available = await _statusService.cameraAvailable(cameraHealth);
+
+      cameraUp = available;
+
+      if (!available) {
+        updateCameraStatus("unavailable");
+      }
+
+      notifyListeners();
+    } finally {
+      _cameraRequestActive = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _statusTimer?.cancel();
+
+    _cameraTimer?.cancel();
+
+    super.dispose();
+  }
+
+  Future<void> updateCameraUrl(String ip) async {
+    if (ip.isEmpty || ip == "0.0.0.0") {
+      return;
+    }
+
+    if (ip == videoIp) {
+      return;
+    }
+
+    videoIp = ip;
+
+    cameraUrl = "http://$ip:8081/";
+
+    cameraHealth = "http://$ip:8081/health";
+
+    await saveCurrentConfig();
+
+    notifyListeners();
+  }
+
+  void updateCameraStatus(String status) {
+    cameraStatus = status;
+
+    if (cameraStatus.contains("powered off") && remoteStatus.videoSw) {
+      requestPowerOnCamera();
+    }
+
+    notifyListeners();
+  }
+
+  Future<void> requestPowerOnCamera() async {
+    try {
+      await _statusService.requestPowerOn(statusUrl);
+    } catch (_) {}
+  }
+
+  Future<void> requestPowerOffCamera() async {
+    try {
+      await _statusService.requestPowerOff(statusUrl);
+    } catch (_) {}
+  }
+
+  Future<void> batteryStatusError(String message) async {
+    cameraUp = false;
+
+    cameraStatus = "Remote device unavailable";
+
+    notifyListeners();
+
+    await refreshUrlsFromBle();
+  }
+
+  Future<void> refreshUrlsFromBle() async {
+    final info = await bleService.discoverUrls();
+
+    if (info == null) {
+      return;
+    }
+
+    cachedSsid = info.ssid;
+    discoveredPassword = info.password;
+
+    final config = NetworkConfig(
+      ssid: info.ssid,
+      audioUrl: audioUrl,
+      statusUrl: statusUrl,
+      cameraUrl: cameraUrl,
+      cameraHealth: cameraHealth,
+      videoIp: videoIp,
+    );
+
+    await preferences.saveNetworkConfig(config);
+
+    final currentSsid = await wifiService.currentSsid();
+
+    if (currentSsid != info.ssid) {
+      await wifiService.connect(info.ssid, info.password);
+    }
+
+    audioUrl = "http://${info.ip}:8081/";
+    statusUrl = "http://${info.ip}:8080/";
+
+    audioStreamer.changeAudioUrl(audioUrl);
+
+    notifyListeners();
+  }
+
+  Future<void> saveCurrentConfig() async {
+    final config = NetworkConfig(
+      ssid: cachedSsid,
+      audioUrl: audioUrl,
+      statusUrl: statusUrl,
+      cameraUrl: cameraUrl,
+      cameraHealth: cameraHealth,
+      videoIp: videoIp,
+    );
+
+    await preferences.saveNetworkConfig(config);
+  }
+}

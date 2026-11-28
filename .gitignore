@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+lib/ble_uuids.py
+lib/services/ble_uuids.py
+android/assets/config/defaults.json

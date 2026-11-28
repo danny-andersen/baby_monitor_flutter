@@ -1,0 +1,12 @@
+{
+    "ssid": "HeyHo",
+    "audioUrl": "http://baby-cam-audio:8081/",
+    "statusUrl": "http://baby-cam-audio:8080/",
+    "cameraUrl": "http://baby-cam:8081/",
+    "cameraHealth": "http://baby-cam:8081/health",
+    "videoIp": "0.0.0.0",
+    "audioEnabled": true,
+    "speakerGain": 3.0,
+    "pollIntervalSeconds": 2,
+    "cameraWatchdogSeconds": 2
+}
