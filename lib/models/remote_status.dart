@@ -17,7 +17,7 @@ class RemoteStatus {
 
   factory RemoteStatus.fromJson(Map<String, dynamic> json) {
     return RemoteStatus(
-      batteryLevel: json["battery_level"] ?? 0,
+      batteryLevel: json["battery_perc"] ?? 0,
       charging: json["charging"] ?? 0,
       micSw: json["mic_sw"] ?? true,
       videoSw: json["video_sw"] ?? true,

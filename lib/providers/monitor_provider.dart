@@ -56,6 +56,8 @@ class MonitorProvider extends ChangeNotifier {
 
   MonitorProvider() {
     audioStreamer = AudioStreamer('');
+
+    audioStreamer.volumeStream.listen(updateAudioLevel);
   }
 
   //------------------------------------
@@ -141,7 +143,7 @@ class MonitorProvider extends ChangeNotifier {
 
     try {
       final status = await _statusService.fetchStatus(statusUrl);
-      print("Fetched remote status: $status");
+      // print("Fetched remote status: $status");
 
       updateRemoteStatus(status);
     } catch (e) {
@@ -169,6 +171,12 @@ class MonitorProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void updateAudioLevel(double level) {
+    audioLevel = level;
+
+    notifyListeners();
+  }
+
   void _startCameraWatchdog() {
     _cameraTimer?.cancel();
 
@@ -178,7 +186,10 @@ class MonitorProvider extends ChangeNotifier {
   }
 
   Future<void> checkCamera() async {
-    if (_cameraRequestActive) {
+    if (_cameraRequestActive ||
+        remoteStatus.videoAddr == "0.0.0.0" ||
+        remoteStatus.videoSw == false ||
+        remoteStatus.cameraStatus.contains("powered off")) {
       return;
     }
 
@@ -233,9 +244,11 @@ class MonitorProvider extends ChangeNotifier {
   }
 
   void updateCameraStatus(String status) {
-    cameraStatus = status;
+    cameraStatus = "Remote camera is $status";
 
-    if (cameraStatus.contains("powered off") && remoteStatus.videoSw) {
+    if (cameraStatus.contains("powered off") &&
+        !cameraStatus.contains("battery") &&
+        remoteStatus.videoSw) {
       requestPowerOnCamera();
     }
 

@@ -3,57 +3,63 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'audio_track_player.dart';
+
 class AudioStreamer {
+  static const int sampleRate = 16000;
+
   String audioUrl;
 
   bool audioEnabled = true;
 
-  final HttpClient _client = HttpClient();
+  final AudioTrackPlayer _player = AudioTrackPlayer();
+
+  final StreamController<double> _volumeController =
+      StreamController.broadcast();
+
+  final StreamController<String> _statusController =
+      StreamController.broadcast();
+
+  Stream<double> get volumeStream => _volumeController.stream;
+
+  Stream<String> get statusStream => _statusController.stream;
 
   StreamSubscription? _subscription;
 
-  final StreamController<double> volumeController =
-      StreamController.broadcast();
-
-  Stream<double> get volumeStream => volumeController.stream;
+  HttpClient? _client;
 
   double _displayLevel = 0.0;
 
-  final StreamController<String> statusController =
-      StreamController.broadcast();
-
   AudioStreamer(this.audioUrl);
 
-  final List<int> _meterBuffer = [];
-
   Future<void> start() async {
-    statusController.add("Connecting");
-
-    try {
-      final request = await _client.getUrl(Uri.parse(audioUrl));
-
-      final response = await request.close();
-
-      statusController.add("Connected");
-
-      _subscription = response.listen(
-        _processChunk,
-
-        onDone: reconnect,
-
-        onError: (_) {
-          reconnect();
-        },
-      );
-    } catch (e) {
-      statusController.add("Connection Failed");
-
-      reconnect();
+    if (audioUrl.isEmpty) {
+      return;
     }
+
+    _client = HttpClient();
+
+    await _player.start();
+
+    _connect();
+  }
+
+  Future<void> stop() async {
+    await _subscription?.cancel();
+
+    _subscription = null;
+
+    _client?.close();
+
+    await _player.stop();
   }
 
   Future<void> changeAudioUrl(String newUrl) async {
     if (newUrl.isEmpty) {
+      return;
+    }
+
+    if (audioUrl == newUrl) {
       return;
     }
 
@@ -64,75 +70,97 @@ class AudioStreamer {
     await start();
   }
 
-  void _processChunk(List<int> data) {
+  Future<void> _connect() async {
+    try {
+      final request = await _client!.getUrl(Uri.parse(audioUrl));
+
+      final response = await request.close();
+
+      _statusController.add("Audio connected");
+
+      _subscription = response.listen(
+        _processChunk,
+
+        onDone: () {
+          _reconnect();
+        },
+
+        onError: (_) {
+          _reconnect();
+        },
+      );
+    } catch (e) {
+      _statusController.add("Connection failed");
+
+      _reconnect();
+    }
+  }
+
+  Future<void> _reconnect() async {
+    await Future.delayed(const Duration(seconds: 2));
+
+    if (audioUrl.isNotEmpty) {
+      await _connect();
+    }
+  }
+
+  void _processChunk(List<int> bytes) {
     if (!audioEnabled) {
       return;
     }
 
-    final samples = Int16List.view(Uint8List.fromList(data).buffer);
+    final mono = Int16List.view(Uint8List.fromList(bytes).buffer);
 
-    _meterBuffer.addAll(data);
+    _updateVolume(mono);
 
-    const samplesNeeded = 1600;
+    final stereo = _monoToStereo(mono);
 
-    while (_meterBuffer.length >= samplesNeeded * 2) {
-      final pcm = Int16List.view(
-        Uint8List.fromList(_meterBuffer.sublist(0, samplesNeeded * 2)).buffer,
-      );
-
-      _updateLevel(pcm);
-
-      _meterBuffer.removeRange(0, samplesNeeded * 2);
-    }
-
-    _playSamples(samples);
+    _player.write(stereo);
   }
 
-  void _updateLevel(Int16List samples) {
-    double squares = 0;
+  Int16List _monoToStereo(Int16List mono) {
+    final stereo = Int16List(mono.length * 2);
 
-    for (final s in samples) {
-      squares += s * s;
+    for (int i = 0; i < mono.length; i++) {
+      stereo[i * 2] = mono[i];
+
+      stereo[i * 2 + 1] = mono[i];
     }
 
-    final rms = sqrt(squares / samples.length);
+    return stereo;
+  }
+
+  void _updateVolume(Int16List samples) {
+    double sum = 0;
+
+    for (final sample in samples) {
+      sum += sample * sample;
+    }
+
+    final rms = sqrt(sum / samples.length);
 
     double dbfs;
 
     if (rms <= 0) {
-      dbfs = -60.0;
+      dbfs = -60;
     } else {
-      dbfs = 20.0 * log(rms / 32768.0) / ln10;
+      dbfs = 20 * log(rms / 32768) / ln10;
     }
 
-    double level = (dbfs + 60.0) / 40.0;
+    double level = ((dbfs + 60) / 40).clamp(0, 1);
 
-    level = level.clamp(0.0, 1.0);
-
-    // Fast attack / slow decay
     final alpha = level > _displayLevel ? 0.8 : 0.4;
 
     _displayLevel += alpha * (level - _displayLevel);
 
-    volumeController.add(_displayLevel);
+    _volumeController.add(_displayLevel);
   }
 
-  void _playSamples(Int16List samples) {
-    // AudioTrack write
-    // using flutter_pcm_sound
-  }
+  void dispose() {
+    stop();
 
-  Future<void> reconnect() async {
-    statusController.add("Waiting for Audio");
+    _volumeController.close();
 
-    await Future.delayed(const Duration(seconds: 2));
-
-    start();
-  }
-
-  Future<void> stop() async {
-    await _subscription?.cancel();
-
-    statusController.add("Stopped");
+    _statusController.close();
   }
 }

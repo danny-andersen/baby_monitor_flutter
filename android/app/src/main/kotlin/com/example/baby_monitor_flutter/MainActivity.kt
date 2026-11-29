@@ -1,43 +1,103 @@
 package com.example.baby_monitor_flutter
 
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-private lateinit var wifiHandler:WifiHandler    
+    private lateinit var wifiHandler:WifiHandler
+    private lateinit var audioHandler:AudioTrackHandler
 
-wifiHandler =
-    WifiHandler(this)
+    override fun configureFlutterEngine(
+        flutterEngine: FlutterEngine
+    ) {
+        super.configureFlutterEngine(flutterEngine)
 
-    MethodChannel(
-    flutterEngine.dartExecutor.binaryMessenger,
-    "baby_monitor/wifi"
-).setMethodCallHandler {
+        wifiHandler = WifiHandler(this)
 
-    call,
-    result ->
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "baby_monitor/wifi"
+        ).setMethodCallHandler {
 
-    when (call.method) {
+            call,
+            result ->
 
-        "connectWifi" -> {
+            when (call.method) {
 
-            val ssid =
-                call.argument<String>(
-                    "ssid"
-                )!!
+                "connectWifi" -> {
 
-            val password =
-                call.argument<String>(
-                    "password"
-                )!!
+                    val ssid =
+                        call.argument<String>(
+                            "ssid"
+                        )!!
 
-            wifiHandler.connectWifi(
-                ssid,
-                password,
-                result
-            )
+                    val password =
+                        call.argument<String>(
+                            "password"
+                        )!!
+
+                    wifiHandler.connectWifi(
+                        ssid,
+                        password,
+                        result
+                    )
+                }
+
+                else -> result.notImplemented()
+            }
         }
 
-        else -> result.notImplemented()
+        audioHandler =
+            AudioTrackHandler()
+
+        MethodChannel(
+            flutterEngine
+                .dartExecutor
+                .binaryMessenger,
+            "baby_monitor/audio"
+        )
+        .setMethodCallHandler {
+
+            call,
+            result ->
+
+            when (call.method) {
+
+                "start" -> {
+
+                    audioHandler.start()
+
+                    result.success(null)
+                }
+
+                "stop" -> {
+
+                    audioHandler.stop()
+
+                    result.success(null)
+                }
+
+                "write" -> {
+
+                    val data =
+                        call.arguments<ByteArray>()
+
+                    if (data != null) {
+
+                        audioHandler.write(
+                            data
+                        )
+                    }
+
+                    result.success(null)
+                }
+
+                else -> {
+
+                    result.notImplemented()
+                }
+            }
+        }
     }
-}
 }

@@ -7,7 +7,6 @@ import '../widgets/audio_meter.dart';
 import '../widgets/battery_widget.dart';
 import '../widgets/camera_error_widget.dart';
 import '../widgets/camera_view.dart';
-import '../widgets/power_button.dart';
 import '../widgets/speaker_button.dart';
 
 class MonitorScreen extends StatelessWidget {
@@ -69,14 +68,6 @@ class _MonitorView extends StatelessWidget {
                       ),
 
                       const SizedBox(height: 10),
-
-                      PowerButton(
-                        onTap: () {
-                          _showShutdownDialog(context, monitor);
-                        },
-                      ),
-
-                      const SizedBox(height: 10),
                     ],
                   ),
                 ),
@@ -96,34 +87,6 @@ class _MonitorView extends StatelessWidget {
               ],
             ),
           ),
-        );
-      },
-    );
-  }
-
-  void _showShutdownDialog(BuildContext context, MonitorProvider monitor) {
-    showDialog(
-      context: context,
-      builder: (_) {
-        return AlertDialog(
-          title: const Text('Shutdown'),
-          content: const Text('Shutdown Monitor?'),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: const Text('No'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                Navigator.pop(context);
-
-                await monitor.requestPowerOffCamera();
-              },
-              child: const Text('Yes'),
-            ),
-          ],
         );
       },
     );

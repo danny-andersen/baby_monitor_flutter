@@ -35,15 +35,52 @@ class BatteryPainter extends CustomPainter {
       Paint()..color = fillColor,
     );
 
+    final percentPainter = TextPainter(
+      text: TextSpan(
+        text: "$level%",
+        style: TextStyle(
+          color: level > 20 ? Colors.black : Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    );
+
+    percentPainter.layout();
+
+    TextPainter? chargePainter;
+
     if (charging) {
-      final tp = TextPainter(
-        text: const TextSpan(text: "⚡", style: TextStyle(fontSize: 28)),
+      chargePainter = TextPainter(
+        text: const TextSpan(text: "⚡", style: TextStyle(fontSize: 18)),
         textDirection: TextDirection.ltr,
       );
 
-      tp.layout();
+      chargePainter.layout();
+    }
 
-      tp.paint(canvas, const Offset(35, 12));
+    const spacing = 4.0;
+
+    final totalWidth =
+        percentPainter.width +
+        (chargePainter?.width ?? 0) +
+        (charging ? spacing : 0);
+
+    final startX = body.left + (body.width - totalWidth) / 2;
+
+    final centerY = body.top + (body.height - percentPainter.height) / 2;
+
+    percentPainter.paint(canvas, Offset(startX, centerY));
+
+    if (chargePainter != null) {
+      chargePainter.paint(
+        canvas,
+        Offset(
+          startX + percentPainter.width + spacing,
+          body.top + (body.height - chargePainter.height) / 2,
+        ),
+      );
     }
   }
 

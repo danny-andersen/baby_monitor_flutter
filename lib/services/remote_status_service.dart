@@ -15,7 +15,7 @@ class RemoteStatusService {
         throw Exception("Status request failed");
       }
 
-      print("Fetched remote status response: ${response.body}");
+      // print("Fetched remote status response: ${response.body}");
       final json = jsonDecode(response.body);
 
       return RemoteStatus.fromJson(json);
@@ -45,10 +45,24 @@ class RemoteStatusService {
   }
 
   Future<void> requestPowerOn(String statusUrl) async {
-    await http.get(Uri.parse("$statusUrl/video?req=1"));
+    print("Requesting power on for URL: $statusUrl");
+    // try {
+    //   await http
+    //       .get(Uri.parse("$statusUrl/video?req=1"))
+    //       .timeout(const Duration(seconds: 5));
+    // } catch (e) {
+    //   print("Error requesting power on: $e");
+    // }
   }
 
   Future<void> requestPowerOff(String statusUrl) async {
-    await http.get(Uri.parse("$statusUrl/video?req=0"));
+    print("Requesting power off for URL: $statusUrl");
+    // try {
+    //   await http
+    //       .get(Uri.parse("$statusUrl/video?req=0"))
+    //       .timeout(const Duration(seconds: 5));
+    // } catch (e) {
+    //   print("Error requesting power off: $e");
+    // }
   }
 }
