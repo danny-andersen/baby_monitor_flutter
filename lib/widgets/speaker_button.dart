@@ -15,7 +15,7 @@ class SpeakerButton extends StatelessWidget {
       onTap: onTap,
 
       child: Container(
-        width: 180,
+        width: 120,
         height: 60,
 
         decoration: BoxDecoration(

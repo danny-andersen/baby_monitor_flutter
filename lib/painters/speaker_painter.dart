@@ -7,50 +7,66 @@ class SpeakerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.black
-      ..strokeWidth = 3
+    canvas.save();
+
+    // Centre a 48 x 40 drawing area in the button
+    canvas.translate((size.width - 48) / 2, (size.height - 40) / 2);
+
+    final fillPaint = Paint()
+      ..color = const Color(0xFF222222)
+      ..style = PaintingStyle.fill;
+
+    final strokePaint = Paint()
+      ..color = const Color(0xFF222222)
+      ..strokeWidth = 2.5
       ..style = PaintingStyle.stroke;
 
-    final fill = Paint()..color = Colors.black;
-
-    final body = Path()
-      ..moveTo(50, 30)
-      ..lineTo(70, 30)
-      ..lineTo(90, 15)
-      ..lineTo(90, 45)
-      ..lineTo(70, 30)
+    // Speaker body
+    final speaker = Path()
+      ..moveTo(9, 19)
+      ..lineTo(16, 19)
+      ..lineTo(25, 12)
+      ..lineTo(25, 36)
+      ..lineTo(16, 29)
+      ..lineTo(9, 29)
       ..close();
 
-    canvas.drawPath(body, fill);
+    canvas.drawPath(speaker, fillPaint);
 
     if (enabled) {
+      // Small sound wave
       canvas.drawArc(
-        Rect.fromCircle(center: const Offset(95, 30), radius: 16),
-        -1,
-        2,
+        Rect.fromLTWH(19, 14, 18, 20),
+        -0.96, // about -55°
+        1.92, // about 110°
         false,
-        paint,
+        strokePaint,
       );
 
+      // Large sound wave
       canvas.drawArc(
-        Rect.fromCircle(center: const Offset(95, 30), radius: 26),
-        -1,
-        2,
+        Rect.fromLTWH(19, 8, 29, 32),
+        -0.96,
+        1.92,
         false,
-        paint,
+        strokePaint,
       );
     } else {
-      final red = Paint()
-        ..color = Colors.red
-        ..strokeWidth = 4;
+      final mutePaint = Paint()
+        ..color = const Color(0xFFD32F2F)
+        ..strokeWidth = 3
+        ..style = PaintingStyle.stroke;
 
-      canvas.drawLine(const Offset(100, 18), const Offset(125, 42), red);
+      canvas.drawLine(const Offset(29, 17), const Offset(42, 31), mutePaint);
 
-      canvas.drawLine(const Offset(125, 18), const Offset(100, 42), red);
+      canvas.drawLine(const Offset(42, 17), const Offset(29, 31), mutePaint);
     }
+
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant SpeakerPainter old) => old.enabled != enabled;
+  bool shouldRepaint(covariant SpeakerPainter oldDelegate) {
+    return oldDelegate.enabled != enabled;
+  }
 }

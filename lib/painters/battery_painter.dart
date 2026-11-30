@@ -2,58 +2,94 @@ import 'package:flutter/material.dart';
 
 class BatteryPainter extends CustomPainter {
   final int level;
-
   final bool charging;
 
   BatteryPainter(this.level, this.charging);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = Colors.black;
+    final outlinePaint = Paint()
+      ..color = Colors.white
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
 
-    final body = Rect.fromLTWH(5, 10, 90, 45);
+    final body = Rect.fromLTWH(
+      size.width * 0.05,
+      size.height * 0.18,
+      size.width * 0.78,
+      size.height * 0.64,
+    );
 
-    canvas.drawRect(body, outline);
+    final terminal = Rect.fromLTWH(
+      body.right,
+      body.top + body.height * 0.3,
+      size.width * 0.08,
+      body.height * 0.4,
+    );
 
-    canvas.drawRect(Rect.fromLTWH(95, 22, 8, 20), outline);
+    //----------------------------------
+    // Battery outline
+    //----------------------------------
+
+    canvas.drawRect(body, outlinePaint);
+
+    canvas.drawRect(terminal, outlinePaint);
+
+    //----------------------------------
+    // Battery fill
+    //----------------------------------
 
     Color fillColor;
 
-    if (level > 60) {
+    if (level >= 60) {
       fillColor = Colors.green;
-    } else if (level > 25) {
+    } else if (level >= 25) {
       fillColor = Colors.orange;
     } else {
       fillColor = Colors.red;
     }
 
+    final fillWidth = (body.width - 6) * (level.clamp(0, 100) / 100);
+
     canvas.drawRect(
-      Rect.fromLTWH(8, 13, (84 * level / 100), 39),
+      Rect.fromLTWH(body.left + 3, body.top + 3, fillWidth, body.height - 6),
       Paint()..color = fillColor,
     );
 
-    final percentPainter = TextPainter(
+    //----------------------------------
+    // Percentage text
+    //----------------------------------
+
+    final percentagePainter = TextPainter(
       text: TextSpan(
         text: "$level%",
         style: TextStyle(
           color: level > 20 ? Colors.black : Colors.white,
-          fontSize: 18,
+          fontSize: body.height * 0.35,
           fontWeight: FontWeight.bold,
         ),
       ),
       textDirection: TextDirection.ltr,
     );
 
-    percentPainter.layout();
+    percentagePainter.layout();
+
+    //----------------------------------
+    // Charging icon
+    //----------------------------------
 
     TextPainter? chargePainter;
 
     if (charging) {
       chargePainter = TextPainter(
-        text: const TextSpan(text: "⚡", style: TextStyle(fontSize: 18)),
+        text: TextSpan(
+          text: "⚡",
+          style: TextStyle(
+            color: Colors.black,
+            fontSize: body.height * 0.35,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
         textDirection: TextDirection.ltr,
       );
 
@@ -63,21 +99,21 @@ class BatteryPainter extends CustomPainter {
     const spacing = 4.0;
 
     final totalWidth =
-        percentPainter.width +
+        percentagePainter.width +
         (chargePainter?.width ?? 0) +
         (charging ? spacing : 0);
 
     final startX = body.left + (body.width - totalWidth) / 2;
 
-    final centerY = body.top + (body.height - percentPainter.height) / 2;
+    final textY = body.top + (body.height - percentagePainter.height) / 2;
 
-    percentPainter.paint(canvas, Offset(startX, centerY));
+    percentagePainter.paint(canvas, Offset(startX, textY));
 
     if (chargePainter != null) {
       chargePainter.paint(
         canvas,
         Offset(
-          startX + percentPainter.width + spacing,
+          startX + percentagePainter.width + spacing,
           body.top + (body.height - chargePainter.height) / 2,
         ),
       );
@@ -85,7 +121,7 @@ class BatteryPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant BatteryPainter old) {
-    return old.level != level || old.charging != charging;
+  bool shouldRepaint(covariant BatteryPainter oldDelegate) {
+    return oldDelegate.level != level || oldDelegate.charging != charging;
   }
 }

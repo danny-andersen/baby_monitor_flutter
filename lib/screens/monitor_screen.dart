@@ -25,70 +25,179 @@ class MonitorScreen extends StatelessWidget {
   }
 }
 
-class _MonitorView extends StatelessWidget {
+class _MonitorView extends StatefulWidget {
   const _MonitorView();
+
+  @override
+  State<_MonitorView> createState() => _MonitorViewState();
+}
+
+class _MonitorViewState extends State<_MonitorView>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final monitor = context.read<MonitorProvider>();
+
+    switch (state) {
+      case AppLifecycleState.resumed:
+        monitor.resume();
+        monitor.refreshCamera();
+        break;
+
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        monitor.pause();
+        break;
+
+      case AppLifecycleState.detached:
+        monitor.pause();
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Consumer<MonitorProvider>(
       builder: (context, monitor, _) {
+        final isLandscape =
+            MediaQuery.of(context).orientation == Orientation.landscape;
+
         return Scaffold(
-          backgroundColor: Colors.grey.shade300,
+          backgroundColor: Colors.black,
 
           body: SafeArea(
-            child: Row(
-              children: [
-                //---------------------------------
-                // Left control pane
-                //---------------------------------
-
-                SizedBox(
-                  width: 220,
-
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: AudioMeter(streamer: monitor.audioStreamer),
-                      ),
-
-                      BatteryWidget(
-                        level: monitor.remoteStatus.batteryLevel,
-
-                        charging: monitor.remoteStatus.charging == 1,
-                      ),
-
-                      const SizedBox(height: 10),
-
-                      SpeakerButton(
-                        enabled: monitor.audioEnabled,
-
-                        onTap: () {
-                          monitor.toggleAudio();
-                        },
-                      ),
-
-                      const SizedBox(height: 10),
-                    ],
-                  ),
-                ),
-
-                //---------------------------------
-                // Video area
-                //---------------------------------
-                Expanded(
-                  child: monitor.cameraUp
-                      ? CameraView(url: monitor.cameraUrl)
-                      : CameraErrorWidget(
-                          status: monitor.cameraStatus.isEmpty
-                              ? 'Connecting to remote device\n\nPlease wait...'
-                              : monitor.cameraStatus,
-                        ),
-                ),
-              ],
-            ),
+            child: isLandscape
+                ? _buildLandscapeLayout(monitor)
+                : _buildPortraitLayout(monitor),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildCameraArea(MonitorProvider monitor) {
+    return Container(
+      color: Colors.black,
+
+      child: Center(
+        child: AspectRatio(
+          aspectRatio: 860.0 / 610.0,
+
+          child: monitor.cameraUp
+              ? CameraView(url: monitor.cameraUrl)
+              : CameraErrorWidget(
+                  status: monitor.cameraStatus.isEmpty
+                      ? 'Connecting to remote device\n\nPlease wait...'
+                      : monitor.cameraStatus,
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPortraitLayout(MonitorProvider monitor) {
+    return Column(
+      children: [
+        Expanded(flex: 4, child: _buildCameraArea(monitor)),
+
+        SizedBox(
+          height: 220,
+
+          child: Row(
+            children: [
+              Expanded(child: AudioMeter(streamer: monitor.audioStreamer)),
+
+              SizedBox(
+                width: 140,
+
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Center(
+                        child: BatteryWidget(
+                          level: monitor.remoteStatus.batteryLevel,
+
+                          charging: monitor.remoteStatus.charging == 1,
+                        ),
+                      ),
+                    ),
+
+                    Expanded(
+                      child: Center(
+                        child: SpeakerButton(
+                          enabled: monitor.audioEnabled,
+
+                          onTap: () {
+                            monitor.toggleAudio();
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLandscapeLayout(MonitorProvider monitor) {
+    return Row(
+      children: [
+        //--------------------------------
+        // Control column
+        //--------------------------------
+
+        SizedBox(
+          width: 180,
+
+          child: Column(
+            children: [
+              Expanded(child: AudioMeter(streamer: monitor.audioStreamer)),
+
+              BatteryWidget(
+                level: monitor.remoteStatus.batteryLevel,
+
+                charging: monitor.remoteStatus.charging == 1,
+              ),
+
+              const SizedBox(height: 12),
+
+              SpeakerButton(
+                enabled: monitor.audioEnabled,
+
+                onTap: () {
+                  monitor.toggleAudio();
+                },
+              ),
+
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+
+        //--------------------------------
+        // Camera
+        //--------------------------------
+        Expanded(child: _buildCameraArea(monitor)),
+      ],
     );
   }
 }
