@@ -45,14 +45,22 @@ class RemoteStatusService {
   }
 
   Future<void> requestPowerOn(String statusUrl) async {
-    print("Requesting power on for URL: $statusUrl");
-    // try {
-    //   await http
-    //       .get(Uri.parse("$statusUrl/video?req=1"))
-    //       .timeout(const Duration(seconds: 5));
-    // } catch (e) {
-    //   print("Error requesting power on: $e");
-    // }
+    final url = "${statusUrl}video?req=1";
+
+    print("Requesting power on: $url");
+
+    try {
+      final response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 5));
+
+      print("Power on response code: ${response.statusCode}");
+
+      print("Power on response body: '${response.body}'");
+    } catch (e, stack) {
+      print("Error requesting power on: $e");
+      print(stack);
+    }
   }
 
   Future<void> requestPowerOff(String statusUrl) async {

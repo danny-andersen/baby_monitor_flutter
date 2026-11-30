@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../models/remote_status.dart';
 import '../services/remote_status_service.dart';
@@ -25,10 +26,14 @@ class MonitorProvider extends ChangeNotifier {
   String audioUrl = "";
   String statusUrl = "";
   String videoIp = "0.0.0.0";
+  String currentSSID = "";
   double audioLevel = 0;
   String cachedSsid = '';
   String? discoveredPassword;
-
+  //time of last  ble request to fetch urls
+  DateTime? lastBleRequest;
+  //Whether the provider is currently running (start() has been called)
+  bool _running = false;
   RemoteStatus remoteStatus = const RemoteStatus(
     batteryLevel: 0,
     charging: 0,
@@ -65,6 +70,12 @@ class MonitorProvider extends ChangeNotifier {
   //------------------------------------
 
   Future<void> start() async {
+    if (_running) {
+      return;
+    }
+    _running = true;
+
+    requestPermissions();
     await loadCachedConfiguration();
 
     final valid = await verifyCachedUrls();
@@ -76,6 +87,49 @@ class MonitorProvider extends ChangeNotifier {
     _startRemotePolling();
 
     _startCameraWatchdog();
+  }
+
+  Future<void> pause() async {
+    if (!_running) {
+      return;
+    }
+
+    _running = false;
+
+    _statusTimer?.cancel();
+    _cameraTimer?.cancel();
+
+    //Leave the audio streamer running so that the user can still hear audio while the app is in the background
+    // await audioStreamer.stop();
+
+    print("Monitor paused");
+  }
+
+  Future<void> resume() async {
+    if (_running) {
+      return;
+    }
+
+    print("Monitor resumed");
+
+    _running = true;
+
+    _startRemotePolling();
+    _startCameraWatchdog();
+
+    if (audioUrl.isNotEmpty) {
+      await audioStreamer.start();
+    }
+  }
+
+  Future<bool> requestPermissions() async {
+    final result = await [
+      Permission.bluetoothScan,
+      Permission.bluetoothConnect,
+      Permission.locationWhenInUse,
+    ].request();
+
+    return result.values.every((status) => status.isGranted);
   }
 
   Future<bool> verifyCachedUrls() async {
@@ -223,6 +277,18 @@ class MonitorProvider extends ChangeNotifier {
     super.dispose();
   }
 
+  void refreshCamera() {
+    cameraUp = false;
+
+    notifyListeners();
+
+    Future.delayed(const Duration(milliseconds: 200), () {
+      cameraUp = true;
+
+      notifyListeners();
+    });
+  }
+
   Future<void> updateCameraUrl(String ip) async {
     if (ip.isEmpty || ip == "0.0.0.0") {
       return;
@@ -244,7 +310,13 @@ class MonitorProvider extends ChangeNotifier {
   }
 
   void updateCameraStatus(String status) {
-    cameraStatus = "Remote camera is $status";
+    if (!remoteStatus.videoSw) {
+      cameraStatus = "Remote camera is switched off";
+    } else if (status.startsWith("is")) {
+      cameraStatus = "Remote camera $status";
+    } else {
+      cameraStatus = "Remote camera is $status";
+    }
 
     if (cameraStatus.contains("powered off") &&
         !cameraStatus.contains("battery") &&
@@ -274,6 +346,14 @@ class MonitorProvider extends ChangeNotifier {
 
     notifyListeners();
 
+    if (lastBleRequest != null &&
+        DateTime.now().difference(lastBleRequest!).inSeconds < 15) {
+      return;
+    }
+    print(
+      "Attempting to refresh URLs from BLE due to battery status error: $message",
+    );
+    lastBleRequest = DateTime.now();
     await refreshUrlsFromBle();
   }
 
@@ -298,10 +378,10 @@ class MonitorProvider extends ChangeNotifier {
 
     await preferences.saveNetworkConfig(config);
 
-    final currentSsid = await wifiService.currentSsid();
-
-    if (currentSsid != info.ssid) {
+    if (currentSSID != info.ssid) {
+      //Connect to the discovered Wi-Fi network - if we are already connected to the same SSID, this will be a no-op
       await wifiService.connect(info.ssid, info.password);
+      currentSSID = info.ssid;
     }
 
     audioUrl = "http://${info.ip}:8081/";

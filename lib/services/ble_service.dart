@@ -39,7 +39,6 @@ class BleService {
       if (target == null) {
         return null;
       }
-
       await target!.connect(
         license: License.nonprofit,
         timeout: const Duration(seconds: 10),
@@ -65,7 +64,7 @@ class BleService {
               encryptedText,
               aesKeyHex,
             );
-
+            print("Decrypted BLE payload: $json");
             return BleDeviceInfo(
               ssid: json["ssid"] ?? "",
               password: json["password"] ?? "",
@@ -73,9 +72,13 @@ class BleService {
             );
           }
         }
+      } catch (e) {
+        print("Error during BLE service characteristic read: $e");
       } finally {
         await target!.disconnect();
       }
+    } catch (e) {
+      print("Error during BLE service scan and connect: $e");
     } finally {
       await subscription.cancel();
 

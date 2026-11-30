@@ -21,7 +21,8 @@ class WifiService {
       final ssid = await channel.invokeMethod("currentSsid");
 
       return ssid ?? "";
-    } catch (_) {
+    } catch (e) {
+      print("Error retrieving current SSID: $e");
       return "";
     }
   }
