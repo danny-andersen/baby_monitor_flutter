@@ -10,13 +10,16 @@ class AudioMeterPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const margin = 10.0;
 
+    if (size.width <= 20 || size.height <= 20) {
+      return;
+    }
+
     final rect = Rect.fromLTWH(
       margin,
       margin,
-      size.width - margin * 2,
-      size.height - margin * 2,
+      size.width - (margin * 2),
+      size.height - (margin * 2),
     );
-
     canvas.drawRect(
       rect,
       Paint()

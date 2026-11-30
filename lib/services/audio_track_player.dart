@@ -3,7 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 class AudioTrackPlayer {
-  static const _channel = MethodChannel('baby_monitor/audio');
+  static const MethodChannel _channel = MethodChannel('baby_monitor/audio');
 
   Future<void> start() async {
     await _channel.invokeMethod('start');

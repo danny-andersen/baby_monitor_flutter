@@ -12,11 +12,16 @@ class AudioMeter extends StatelessWidget {
   Widget build(BuildContext context) {
     return StreamBuilder<double>(
       stream: streamer.volumeStream,
-
-      initialData: 0,
-
+      initialData: 0.0,
       builder: (context, snapshot) {
-        return CustomPaint(painter: AudioMeterPainter(snapshot.data ?? 0, ""));
+        return SizedBox.expand(
+          child: CustomPaint(
+            painter: AudioMeterPainter(
+              (snapshot.data ?? 0.0).clamp(0.0, 1.0).toDouble(),
+              "",
+            ),
+          ),
+        );
       },
     );
   }

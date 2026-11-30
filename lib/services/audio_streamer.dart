@@ -7,28 +7,24 @@ import 'audio_track_player.dart';
 
 class AudioStreamer {
   static const int sampleRate = 16000;
+  static const int levelWindowSamples = 1600;
 
+  final List<double> _levelBuffer = [];
   String audioUrl;
-
   bool audioEnabled = true;
+  double _displayLevel = 0.0;
+  HttpClient? _client;
 
   final AudioTrackPlayer _player = AudioTrackPlayer();
-
   final StreamController<double> _volumeController =
       StreamController.broadcast();
-
   final StreamController<String> _statusController =
       StreamController.broadcast();
 
   Stream<double> get volumeStream => _volumeController.stream;
-
   Stream<String> get statusStream => _statusController.stream;
 
   StreamSubscription? _subscription;
-
-  HttpClient? _client;
-
-  double _displayLevel = 0.0;
 
   AudioStreamer(this.audioUrl);
 
@@ -105,13 +101,13 @@ class AudioStreamer {
   }
 
   void _processChunk(List<int> bytes) {
+    final mono = Int16List.view(Uint8List.fromList(bytes).buffer);
+
+    _updateVolumeWindow(mono);
+
     if (!audioEnabled) {
       return;
     }
-
-    final mono = Int16List.view(Uint8List.fromList(bytes).buffer);
-
-    _updateVolume(mono);
 
     final stereo = _monoToStereo(mono);
 
@@ -130,30 +126,82 @@ class AudioStreamer {
     return stereo;
   }
 
-  void _updateVolume(Int16List samples) {
-    double sum = 0;
-
+  void _updateVolumeWindow(Int16List samples) {
     for (final sample in samples) {
-      sum += sample * sample;
+      _levelBuffer.add(sample.toDouble());
     }
 
-    final rms = sqrt(sum / samples.length);
+    while (_levelBuffer.length >= levelWindowSamples) {
+      final window = _levelBuffer.sublist(0, levelWindowSamples);
+
+      _levelBuffer.removeRange(0, levelWindowSamples);
+
+      _calculateLevel(window);
+    }
+  }
+
+  void _calculateLevel(List<double> window) {
+    //--------------------------------
+    // Remove DC offset
+    //--------------------------------
+
+    double mean = 0;
+
+    for (final sample in window) {
+      mean += sample;
+    }
+
+    mean /= window.length;
+
+    //--------------------------------
+    // RMS
+    //--------------------------------
+
+    double sumSquares = 0;
+
+    for (final sample in window) {
+      final centred = sample - mean;
+
+      sumSquares += centred * centred;
+    }
+
+    final rms = sqrt(sumSquares / window.length);
+
+    //--------------------------------
+    // dBFS
+    //--------------------------------
 
     double dbfs;
 
-    if (rms <= 0) {
-      dbfs = -60;
+    if (rms <= 0.0) {
+      dbfs = -60.0;
     } else {
-      dbfs = 20 * log(rms / 32768) / ln10;
+      dbfs = 20.0 * log(rms / 32768.0) / ln10;
     }
 
-    double level = ((dbfs + 60) / 40).clamp(0, 1);
+    //--------------------------------
+    // Convert to 0-1
+    //--------------------------------
+
+    double level = (dbfs + 60.0) / 40.0;
+
+    level = level.clamp(0.0, 1.0);
+
+    //--------------------------------
+    // Fast attack
+    //--------------------------------
 
     final alpha = level > _displayLevel ? 0.8 : 0.4;
 
     _displayLevel += alpha * (level - _displayLevel);
 
     _volumeController.add(_displayLevel);
+
+    // print(
+    //   "rms=$rms "
+    //   "dbfs=${dbfs.toStringAsFixed(1)} "
+    //   "level=${_displayLevel.toStringAsFixed(2)}",
+    // );
   }
 
   void dispose() {
