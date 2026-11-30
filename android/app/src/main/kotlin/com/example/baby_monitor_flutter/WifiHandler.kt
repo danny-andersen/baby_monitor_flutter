@@ -49,12 +49,23 @@ class WifiHandler(
                 override fun onAvailable(
                     network: Network
                 ) {
-
+                    connectivityManager.bindProcessToNetwork(network)
                     result.success(
                         true
                     )
                 }
+                override fun onUnavailable() {
+                    result.error(
+                        "WIFI_FAILED",
+                        "Network unavailable",
+                        null
+                    )
+                }
+                override fun onLost(network: Network) {
+                    // optional logging
+                }
             }
         )
     }
+
 }
