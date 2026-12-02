@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../models/remote_status.dart';
+import '../models/babycam_status.dart';
 import '../services/remote_status_service.dart';
 import '../services/ble_service.dart';
 import '../services/wifi_service.dart';
@@ -34,13 +34,21 @@ class MonitorProvider extends ChangeNotifier {
   DateTime? lastBleRequest;
   //Whether the provider is currently running (start() has been called)
   bool _running = false;
-  RemoteStatus remoteStatus = const RemoteStatus(
-    batteryLevel: 0,
-    charging: 0,
-    micSw: true,
-    videoSw: true,
-    videoAddr: "",
+  BabyCamStatus remoteStatus = const BabyCamStatus(
+    batteryVolts: 0.0,
+    batteryPerc: 0,
+    charging: false,
     cameraStatus: "",
+    videoAddr: "",
+    video: false,
+    videoSw: false,
+    microphone: false,
+    micSw: false,
+    infraredLed: false,
+    lightLevel: 0,
+    ssid: "",
+    ip: "",
+    bleOn: false,
   );
 
   //Services
@@ -56,6 +64,7 @@ class MonitorProvider extends ChangeNotifier {
   Timer? _cameraTimer;
   bool _statusRequestActive = false;
   bool _cameraRequestActive = false;
+  bool requiresWifiSetup = false;
 
   final PreferencesService preferences = PreferencesService();
 
@@ -207,7 +216,7 @@ class MonitorProvider extends ChangeNotifier {
     _statusRequestActive = false;
   }
 
-  void updateRemoteStatus(RemoteStatus status) {
+  void updateRemoteStatus(BabyCamStatus status) {
     remoteStatus = status;
 
     updateCameraUrl(status.videoAddr);
@@ -382,6 +391,10 @@ class MonitorProvider extends ChangeNotifier {
       //Connect to the discovered Wi-Fi network - if we are already connected to the same SSID, this will be a no-op
       await wifiService.connect(info.ssid, info.password);
       currentSSID = info.ssid;
+    }
+
+    if (info.ssid.startsWith("BABY-CAM")) {
+      requiresWifiSetup = true;
     }
 
     audioUrl = "http://${info.ip}:8081/";

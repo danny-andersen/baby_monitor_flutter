@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../models/remote_status.dart';
+import '../models/babycam_status.dart';
 
 class RemoteStatusService {
-  Future<RemoteStatus> fetchStatus(String statusUrl) async {
+  Future<BabyCamStatus> fetchStatus(String statusUrl) async {
     try {
       final response = await http
           .get(Uri.parse(statusUrl))
@@ -18,7 +18,7 @@ class RemoteStatusService {
       // print("Fetched remote status response: ${response.body}");
       final json = jsonDecode(response.body);
 
-      return RemoteStatus.fromJson(json);
+      return BabyCamStatus.fromJson(json);
     } catch (e) {
       print("Error fetching remote status: $e");
       rethrow;

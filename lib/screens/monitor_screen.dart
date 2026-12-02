@@ -8,6 +8,7 @@ import '../widgets/battery_widget.dart';
 import '../widgets/camera_error_widget.dart';
 import '../widgets/camera_view.dart';
 import '../widgets/speaker_button.dart';
+import 'wifi_config_screen.dart';
 
 class MonitorScreen extends StatelessWidget {
   const MonitorScreen({super.key});
@@ -72,6 +73,13 @@ class _MonitorViewState extends State<_MonitorView>
 
   @override
   Widget build(BuildContext context) {
+    if (context.read<MonitorProvider>().requiresWifiSetup) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const WifiConfigScreen()),
+      );
+    }
+
     return Consumer<MonitorProvider>(
       builder: (context, monitor, _) {
         final isLandscape =
@@ -130,9 +138,9 @@ class _MonitorViewState extends State<_MonitorView>
                     Expanded(
                       child: Center(
                         child: BatteryWidget(
-                          level: monitor.remoteStatus.batteryLevel,
+                          level: monitor.remoteStatus.batteryPerc,
 
-                          charging: monitor.remoteStatus.charging == 1,
+                          charging: monitor.remoteStatus.charging,
                         ),
                       ),
                     ),
@@ -144,6 +152,23 @@ class _MonitorViewState extends State<_MonitorView>
 
                           onTap: () {
                             monitor.toggleAudio();
+                          },
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: IconButton(
+                          icon: const Icon(Icons.settings),
+
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+
+                              MaterialPageRoute(
+                                builder: (_) => const WifiConfigScreen(),
+                              ),
+                            );
                           },
                         ),
                       ),
@@ -173,9 +198,9 @@ class _MonitorViewState extends State<_MonitorView>
               Expanded(child: AudioMeter(streamer: monitor.audioStreamer)),
 
               BatteryWidget(
-                level: monitor.remoteStatus.batteryLevel,
+                level: monitor.remoteStatus.batteryPerc,
 
-                charging: monitor.remoteStatus.charging == 1,
+                charging: monitor.remoteStatus.charging,
               ),
 
               const SizedBox(height: 12),
@@ -189,6 +214,17 @@ class _MonitorViewState extends State<_MonitorView>
               ),
 
               const SizedBox(height: 12),
+              IconButton(
+                icon: const Icon(Icons.settings),
+
+                onPressed: () {
+                  Navigator.push(
+                    context,
+
+                    MaterialPageRoute(builder: (_) => const WifiConfigScreen()),
+                  );
+                },
+              ),
             ],
           ),
         ),
