@@ -4,10 +4,9 @@ import 'package:provider/provider.dart';
 import '../providers/monitor_provider.dart';
 
 import '../widgets/audio_meter.dart';
-import '../widgets/battery_widget.dart';
 import '../widgets/camera_error_widget.dart';
 import '../widgets/camera_view.dart';
-import '../widgets/speaker_button.dart';
+import '../widgets/monitor_controls.dart';
 import 'wifi_config_screen.dart';
 
 class MonitorScreen extends StatelessWidget {
@@ -71,12 +70,36 @@ class _MonitorViewState extends State<_MonitorView>
     }
   }
 
+  IconData _batteryIcon(int level) {
+    if (level >= 90) {
+      return Icons.battery_full;
+    }
+
+    if (level >= 75) {
+      return Icons.battery_6_bar;
+    }
+
+    if (level >= 50) {
+      return Icons.battery_5_bar;
+    }
+
+    if (level >= 25) {
+      return Icons.battery_3_bar;
+    }
+
+    return Icons.battery_alert;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (context.read<MonitorProvider>().requiresWifiSetup) {
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const WifiConfigScreen()),
+        MaterialPageRoute(
+          builder: (_) => WifiConfigScreen(
+            statusUrl: context.read<MonitorProvider>().statusUrl,
+          ),
+        ),
       );
     }
 
@@ -124,49 +147,113 @@ class _MonitorViewState extends State<_MonitorView>
         Expanded(flex: 4, child: _buildCameraArea(monitor)),
 
         SizedBox(
-          height: 220,
+          height: 280,
 
           child: Row(
             children: [
               Expanded(child: AudioMeter(streamer: monitor.audioStreamer)),
 
               SizedBox(
-                width: 140,
+                width: MediaQuery.of(context).size.width * 0.22,
 
                 child: Column(
-                  children: [
-                    Expanded(
-                      child: Center(
-                        child: BatteryWidget(
-                          level: monitor.remoteStatus.batteryPerc,
+                  mainAxisAlignment: MainAxisAlignment.center,
 
-                          charging: monitor.remoteStatus.charging,
+                  children: [
+                    //--------------------------------
+                    // Battery
+                    //--------------------------------
+
+                    Expanded(
+                      child: MonitorControlTile(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+
+                              children: [
+                                Icon(
+                                  _batteryIcon(
+                                    monitor.remoteStatus.batteryPerc,
+                                  ),
+                                  color: Colors.green,
+                                  size: 38,
+                                ),
+
+                                if (monitor.remoteStatus.charging)
+                                  const Padding(
+                                    padding: EdgeInsets.only(right: 4),
+                                    child: Icon(
+                                      Icons.bolt,
+                                      color: Colors.amber,
+                                      size: 38,
+                                    ),
+                                  ),
+                              ],
+                            ),
+
+                            const SizedBox(height: 4),
+
+                            Text(
+                              "${monitor.remoteStatus.batteryPerc}%",
+
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
 
-                    Expanded(
-                      child: Center(
-                        child: SpeakerButton(
-                          enabled: monitor.audioEnabled,
+                    const SizedBox(height: 6),
 
-                          onTap: () {
+                    //--------------------------------
+                    // Speaker
+                    //--------------------------------
+                    Expanded(
+                      child: MonitorControlTile(
+                        child: IconButton(
+                          icon: Icon(
+                            monitor.audioEnabled
+                                ? Icons.volume_up
+                                : Icons.volume_off,
+
+                            color: Colors.white,
+                            size: 40,
+                          ),
+
+                          onPressed: () {
                             monitor.toggleAudio();
                           },
                         ),
                       ),
                     ),
+
+                    const SizedBox(height: 6),
+
+                    //--------------------------------
+                    // Settings
+                    //--------------------------------
                     Expanded(
-                      child: Center(
+                      child: MonitorControlTile(
                         child: IconButton(
-                          icon: const Icon(Icons.settings),
+                          icon: const Icon(
+                            Icons.settings,
+                            color: Colors.white,
+                            size: 40,
+                          ),
 
                           onPressed: () {
                             Navigator.push(
                               context,
-
                               MaterialPageRoute(
-                                builder: (_) => const WifiConfigScreen(),
+                                builder: (_) => WifiConfigScreen(
+                                  statusUrl: monitor.statusUrl,
+                                ),
                               ),
                             );
                           },
@@ -189,46 +276,114 @@ class _MonitorViewState extends State<_MonitorView>
         //--------------------------------
         // Control column
         //--------------------------------
-
         SizedBox(
-          width: 180,
-
+          width: 250,
           child: Column(
             children: [
+              //--------------------------------
+              // Audio Meter
+              //--------------------------------
               Expanded(child: AudioMeter(streamer: monitor.audioStreamer)),
 
-              BatteryWidget(
-                level: monitor.remoteStatus.batteryPerc,
+              const SizedBox(height: 6),
 
-                charging: monitor.remoteStatus.charging,
-              ),
+              //--------------------------------
+              // Controls row
+              //--------------------------------
+              SizedBox(
+                height: 70,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
 
-              const SizedBox(height: 12),
+                  children: [
+                    Expanded(
+                      child: MonitorControlTile(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
 
-              SpeakerButton(
-                enabled: monitor.audioEnabled,
+                              children: [
+                                Icon(
+                                  _batteryIcon(
+                                    monitor.remoteStatus.batteryPerc,
+                                  ),
+                                  color: Colors.green,
+                                  size: 28,
+                                ),
 
-                onTap: () {
-                  monitor.toggleAudio();
-                },
-              ),
+                                if (monitor.remoteStatus.charging)
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 4),
+                                    child: Icon(
+                                      Icons.bolt,
+                                      color: Colors.amber,
+                                      size: 20,
+                                    ),
+                                  ),
+                              ],
+                            ),
 
-              const SizedBox(height: 12),
-              IconButton(
-                icon: const Icon(Icons.settings),
+                            const SizedBox(height: 4),
 
-                onPressed: () {
-                  Navigator.push(
-                    context,
+                            Text(
+                              "${monitor.remoteStatus.batteryPerc}%",
 
-                    MaterialPageRoute(builder: (_) => const WifiConfigScreen()),
-                  );
-                },
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 6),
+
+                    Expanded(
+                      child: MonitorControlTile(
+                        child: IconButton(
+                          icon: Icon(
+                            monitor.audioEnabled
+                                ? Icons.volume_up
+                                : Icons.volume_off,
+                            color: Colors.white,
+                          ),
+                          onPressed: () {
+                            monitor.toggleAudio();
+                          },
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(width: 6),
+
+                    Expanded(
+                      child: MonitorControlTile(
+                        child: IconButton(
+                          icon: const Icon(Icons.settings, color: Colors.white),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => WifiConfigScreen(
+                                  statusUrl: monitor.statusUrl,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
-
         //--------------------------------
         // Camera
         //--------------------------------

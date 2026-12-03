@@ -16,9 +16,9 @@ class AudioMeterPainter extends CustomPainter {
 
     final rect = Rect.fromLTWH(
       margin,
-      margin,
+      0,
       size.width - (margin * 2),
-      size.height - (margin * 2),
+      size.height,
     );
     canvas.drawRect(
       rect,
@@ -64,7 +64,7 @@ class AudioMeterPainter extends CustomPainter {
     final textPainter = TextPainter(
       text: TextSpan(
         text: status,
-        style: const TextStyle(color: Colors.black, fontSize: 18),
+        style: const TextStyle(color: Colors.white, fontSize: 18),
       ),
       textDirection: TextDirection.ltr,
     );
