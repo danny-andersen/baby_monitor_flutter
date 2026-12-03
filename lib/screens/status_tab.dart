@@ -104,14 +104,18 @@ class _StatusTabState extends State<StatusTab> {
                   ),
                 ),
               ),
-
               Card(
                 child: ListTile(
                   title: const Text("Drain Power On"),
                   subtitle: Text(s.drainPower ? "On" : "Off"),
                 ),
               ),
-
+              Card(
+                child: ListTile(
+                  title: const Text("Microphone"),
+                  subtitle: Text(s.micSw ? "On" : "Off"),
+                ),
+              ),
               Card(
                 child: ListTile(
                   title: const Text("Light Level"),

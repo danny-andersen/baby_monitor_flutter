@@ -50,7 +50,7 @@ class BabyCamStatus {
       videoSw: json["video_sw"] == true,
       videoPower: json["video"] == true,
 
-      drainPower: json["drain_power"] == true,
+      drainPower: json["load_on"] == 1,
       micSw: json["mic_sw"] == true,
 
       infraredLed: json["infrared_led"] == true,
