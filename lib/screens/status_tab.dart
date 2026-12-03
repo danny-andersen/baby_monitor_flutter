@@ -106,7 +106,7 @@ class _StatusTabState extends State<StatusTab> {
               ),
               Card(
                 child: ListTile(
-                  title: const Text("Drain Power On"),
+                  title: const Text("Drain Power"),
                   subtitle: Text(s.drainPower ? "On" : "Off"),
                 ),
               ),

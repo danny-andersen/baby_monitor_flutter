@@ -12,17 +12,24 @@ class AudioStreamer {
   final List<double> _levelBuffer = [];
   String audioUrl;
   bool audioEnabled = true;
+  bool microphoneEnabled = true;
   double _displayLevel = 0.0;
   HttpClient? _client;
+
+  DateTime _lastPacketTime = DateTime.now();
+  Timer? _watchdog;
+
+  bool _connected = false;
+  bool _connecting = false;
+  bool _disposed = false;
+  Timer? _reconnectTimer;
 
   final AudioTrackPlayer _player = AudioTrackPlayer();
   final StreamController<double> _volumeController =
       StreamController.broadcast();
-  final StreamController<String> _statusController =
-      StreamController.broadcast();
 
   Stream<double> get volumeStream => _volumeController.stream;
-  String _currentStatus = "";
+  String _currentStatus = "Audio stream unavailable";
 
   StreamSubscription? _subscription;
 
@@ -30,32 +37,65 @@ class AudioStreamer {
 
   Future<void> start() async {
     if (audioUrl.isEmpty) {
+      setStatus("No audio URL");
+      _volumeController.add(0.0);
       return;
     }
-
-    _client = HttpClient();
+    if (!microphoneEnabled) {
+      setStatus("Microphone switched off");
+      _volumeController.add(0.0);
+      return;
+    }
+    if (_disposed) {
+      _volumeController.add(0.0);
+      return;
+    }
+    if (_connected || _connecting) {
+      return;
+    }
+    print("Starting audio streamer with URL: $audioUrl");
 
     await _player.start();
 
-    _connect();
+    _scheduleReconnect();
   }
 
   String get currentStatus => _currentStatus;
 
   void setStatus(String status) {
     _currentStatus = status;
+  }
 
-    _statusController.add(status);
+  bool get isRunning => _connected || _connecting;
+
+  void setMicrophoneEnabled(bool enabled) {
+    microphoneEnabled = enabled;
   }
 
   Future<void> stop() async {
-    await _subscription?.cancel();
+    if (!isRunning) {
+      return;
+    }
+    print("Stopping audio streamer");
+    _watchdog?.cancel();
+    _watchdog = null;
 
+    _connected = false;
+    _connecting = false;
+
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+
+    await _subscription?.cancel();
     _subscription = null;
 
-    _client?.close();
+    _client?.close(force: true);
+    _client = null;
 
     await _player.stop();
+
+    setStatus("Stopped");
+    _volumeController.add(0.0);
   }
 
   Future<void> changeAudioUrl(String newUrl) async {
@@ -75,40 +115,126 @@ class AudioStreamer {
   }
 
   Future<void> _connect() async {
+    if (!microphoneEnabled) {
+      _volumeController.add(0.0);
+      setStatus("Microphone switched off");
+      return;
+    }
+    if (_disposed) {
+      _volumeController.add(0.0);
+      return;
+    }
+
+    if (_connecting || _connected || audioUrl.isEmpty) {
+      return;
+    }
+
+    _connecting = true;
+    print("Attempting to connect to audio stream at $audioUrl");
+    setStatus("Connecting to Audio Stream...");
     try {
-      final request = await _client!.getUrl(Uri.parse(audioUrl));
+      _client = HttpClient();
 
-      final response = await request.close();
+      final request = await _client!
+          .getUrl(Uri.parse(audioUrl))
+          .timeout(const Duration(seconds: 3));
 
-      setStatus("Audio connected");
+      final response = await request.close().timeout(
+        const Duration(seconds: 3),
+      );
+
+      _connected = true;
+      _connecting = false;
+      _connected = true;
+
+      _lastPacketTime = DateTime.now();
+
+      _watchdog?.cancel();
+
+      _watchdog = Timer.periodic(const Duration(seconds: 2), (_) {
+        final age = DateTime.now().difference(_lastPacketTime);
+
+        if (age > const Duration(seconds: 10)) {
+          print("Audio watchdog timeout");
+          _volumeController.add(0.0);
+          setStatus("Audio stream connection lost,\n reconnecting...");
+          _watchdog?.cancel();
+          _watchdog = null;
+
+          _forceReconnect();
+        }
+      });
+      print("Connected to audio stream at $audioUrl");
+      setStatus("Audio stream connected");
 
       _subscription = response.listen(
         _processChunk,
 
         onDone: () {
-          _reconnect();
+          _connected = false;
+          _connecting = false;
+          _volumeController.add(0.0);
+          setStatus("Audio connection closed");
+          print("Audio stream connection closed");
+          _scheduleReconnect();
         },
 
-        onError: (_) {
-          _reconnect();
+        onError: (error) {
+          _connected = false;
+          _connecting = false;
+          _volumeController.add(0.0);
+          setStatus("Audio connection failed");
+          print("Audio stream connection error:\n $error");
+          _scheduleReconnect();
         },
       );
     } catch (e) {
-      setStatus("Connection failed");
-
-      _reconnect();
+      _connected = false;
+      _connecting = false;
+      _volumeController.add(0.0);
+      setStatus("Audio connection failed");
+      print("Failed to connect to audio stream at $audioUrl $e");
+      _scheduleReconnect();
+    } finally {
+      _connecting = false;
     }
   }
 
-  Future<void> _reconnect() async {
-    await Future.delayed(const Duration(seconds: 2));
-
-    if (audioUrl.isNotEmpty) {
-      await _connect();
+  Future<void> _forceReconnect() async {
+    if (_connecting) {
+      return;
     }
+    print("Force reconnect");
+    _connected = false;
+    await _subscription?.cancel();
+    _subscription = null;
+    _client?.close(force: true);
+    _client = null;
+
+    _scheduleReconnect();
+  }
+
+  void _scheduleReconnect() {
+    if (!microphoneEnabled) {
+      return;
+    }
+    if (_disposed) {
+      return;
+    }
+    if (_reconnectTimer != null && _reconnectTimer!.isActive) {
+      return;
+    }
+
+    print("Scheduling reconnect to audio stream at $audioUrl in 3 seconds");
+
+    _reconnectTimer = Timer(const Duration(seconds: 3), () {
+      _connect();
+    });
   }
 
   void _processChunk(List<int> bytes) {
+    _lastPacketTime = DateTime.now();
+
     final mono = Int16List.view(Uint8List.fromList(bytes).buffer);
 
     _updateVolumeWindow(mono);
@@ -216,10 +342,8 @@ class AudioStreamer {
   }
 
   void dispose() {
+    _disposed = true;
     stop();
-
     _volumeController.close();
-
-    _statusController.close();
   }
 }

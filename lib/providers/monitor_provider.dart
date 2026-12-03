@@ -221,13 +221,17 @@ class MonitorProvider extends ChangeNotifier {
     remoteStatus = status;
 
     updateCameraUrl(status.videoAddr);
-
     updateCameraStatus(status.cameraStatus);
 
+    audioStreamer.setMicrophoneEnabled(status.micSw);
     if (!status.micSw) {
-      audioStreamer.setStatus("Audio switched off");
-    } else if (audioStreamer.currentStatus == "Audio switched off") {
-      audioStreamer.setStatus("Audio connected");
+      if (audioStreamer.isRunning) {
+        audioStreamer.stop();
+        audioStreamer.setStatus("Microphone switched off");
+      }
+    } else if (!audioStreamer.isRunning && audioUrl.isNotEmpty) {
+      audioStreamer.changeAudioUrl(audioUrl);
+      audioStreamer.start();
     }
     notifyListeners();
   }
