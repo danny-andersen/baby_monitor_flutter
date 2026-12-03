@@ -22,7 +22,7 @@ class AudioStreamer {
       StreamController.broadcast();
 
   Stream<double> get volumeStream => _volumeController.stream;
-  Stream<String> get statusStream => _statusController.stream;
+  String _currentStatus = "";
 
   StreamSubscription? _subscription;
 
@@ -38,6 +38,14 @@ class AudioStreamer {
     await _player.start();
 
     _connect();
+  }
+
+  String get currentStatus => _currentStatus;
+
+  void setStatus(String status) {
+    _currentStatus = status;
+
+    _statusController.add(status);
   }
 
   Future<void> stop() async {
@@ -72,7 +80,7 @@ class AudioStreamer {
 
       final response = await request.close();
 
-      _statusController.add("Audio connected");
+      setStatus("Audio connected");
 
       _subscription = response.listen(
         _processChunk,
@@ -86,7 +94,7 @@ class AudioStreamer {
         },
       );
     } catch (e) {
-      _statusController.add("Connection failed");
+      setStatus("Connection failed");
 
       _reconnect();
     }
@@ -106,7 +114,10 @@ class AudioStreamer {
     _updateVolumeWindow(mono);
 
     if (!audioEnabled) {
+      setStatus("Audio muted");
       return;
+    } else {
+      setStatus("");
     }
 
     final stereo = _monoToStereo(mono);

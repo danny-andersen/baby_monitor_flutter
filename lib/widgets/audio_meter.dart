@@ -18,7 +18,7 @@ class AudioMeter extends StatelessWidget {
           child: CustomPaint(
             painter: AudioMeterPainter(
               (snapshot.data ?? 0.0).clamp(0.0, 1.0).toDouble(),
-              "",
+              streamer.currentStatus,
             ),
           ),
         );

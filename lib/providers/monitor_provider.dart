@@ -224,10 +224,16 @@ class MonitorProvider extends ChangeNotifier {
 
     updateCameraStatus(status.cameraStatus);
 
+    if (!status.micSw) {
+      audioStreamer.setStatus("Audio switched off");
+    } else if (audioStreamer.currentStatus == "Audio switched off") {
+      audioStreamer.setStatus("Audio connected");
+    }
     notifyListeners();
   }
 
   void toggleAudio() {
+    print("Toggling audio from $audioEnabled to ${!audioEnabled}");
     audioEnabled = !audioEnabled;
 
     audioStreamer.audioEnabled = audioEnabled;
