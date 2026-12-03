@@ -53,8 +53,48 @@ class _VisibleNetworksTabState extends State<VisibleNetworksTab> {
         future: _networks,
 
         builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(
+              child: Column(
+                children: [
+                  SizedBox(height: 40),
+                  Text(
+                    "Scanning for WiFi networks, please wait...",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 40),
+                  CircularProgressIndicator(),
+                ],
+              ),
+            );
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+
+                children: [
+                  const Icon(Icons.wifi_off, color: Colors.red, size: 48),
+
+                  const SizedBox(height: 12),
+
+                  Text(
+                    "WiFi scan timed out\n\n${snapshot.error}",
+                    textAlign: TextAlign.center,
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  ElevatedButton(
+                    onPressed: () {
+                      setState(_reload);
+                    },
+                    child: const Text("Retry"),
+                  ),
+                ],
+              ),
+            );
           }
 
           final networks = snapshot.data!;
@@ -74,7 +114,13 @@ class _VisibleNetworksTabState extends State<VisibleNetworksTab> {
                   title: Text(network.ssid),
 
                   subtitle: Text(
-                    "${network.rssi} dBm (${network.quality} > 75 ? 'Excellent' : ${network.quality} > 50 ? 'Good' : ${network.quality} > 25 ? 'Fair' : 'Weak'})",
+                    "${network.rssi} dBm (${network.quality > 75
+                        ? 'Excellent'
+                        : network.quality > 50
+                        ? 'Good'
+                        : network.quality > 25
+                        ? 'Fair'
+                        : 'Weak'})",
                   ),
                 ),
               );

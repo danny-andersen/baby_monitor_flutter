@@ -25,6 +25,7 @@ class _StatusTabState extends State<StatusTab> {
     _status = widget.service.getStatus();
   }
 
+  @override
   Widget build(BuildContext context) {
     return FutureBuilder<BabyCamStatus>(
       future: _status,
