@@ -6,12 +6,27 @@ import '../models/wifi_network.dart';
 import '../models/babycam_status.dart';
 
 class BabyCamConfigService {
-  final String baseUrl;
+  late final Uri _baseUrl;
+  BabyCamConfigService(String statusUrl) {
+    _baseUrl = Uri.parse(statusUrl);
+  }
 
-  BabyCamConfigService(this.baseUrl);
+  static const Duration normalTimeout = Duration(seconds: 5);
+
+  static const Duration scanTimeout = Duration(seconds: 15);
+
+  Uri _endpoint(String path) {
+    return _baseUrl.replace(path: path, query: null);
+  }
 
   Future<List<WifiNetwork>> configuredNetworks() async {
-    final response = await http.get(Uri.parse("$baseUrl/wifi/list"));
+    final response = await http
+        .get(_endpoint('/wifi/list'))
+        .timeout(normalTimeout);
+
+    if (response.statusCode != 200) {
+      throw Exception("Failed to retrieve configured networks");
+    }
 
     final list = jsonDecode(response.body) as List;
 
@@ -19,10 +34,16 @@ class BabyCamConfigService {
   }
 
   Future<List<WifiNetwork>> visibleNetworks() async {
-    final response = await http.get(Uri.parse("$baseUrl/wifi/scan"));
+    final response = await http
+        .get(_endpoint('/wifi/scan'))
+        .timeout(scanTimeout);
+
+    if (response.statusCode != 200) {
+      throw Exception("WiFi scan failed");
+    }
 
     final list = jsonDecode(response.body) as List;
-    list.sort((a, b) => b.rssi.compareTo(a.rssi));
+
     return list.map((e) => WifiNetwork.fromJson(e)).toList();
   }
 
@@ -31,7 +52,7 @@ class BabyCamConfigService {
     required String password,
   }) async {
     await http.post(
-      Uri.parse("$baseUrl/wifi/add"),
+      _endpoint("/wifi/add"),
 
       headers: {"Content-Type": "application/json"},
 
@@ -41,7 +62,7 @@ class BabyCamConfigService {
 
   Future<void> deleteNetwork(String ssid) async {
     await http.post(
-      Uri.parse("$baseUrl/wifi/delete"),
+      _endpoint("/wifi/delete"),
 
       headers: {"Content-Type": "application/json"},
 
@@ -50,7 +71,13 @@ class BabyCamConfigService {
   }
 
   Future<BabyCamStatus> getStatus() async {
-    final response = await http.get(Uri.parse("$baseUrl/status"));
+    final response = await http
+        .get(_endpoint('/status'))
+        .timeout(normalTimeout);
+
+    if (response.statusCode != 200) {
+      throw Exception("Failed to retrieve status");
+    }
 
     return BabyCamStatus.fromJson(jsonDecode(response.body));
   }

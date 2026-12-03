@@ -42,14 +42,38 @@ class _ConfiguredNetworksTabState extends State<ConfiguredNetworksTab> {
         future: _networks,
 
         builder: (context, snapshot) {
-          if (!snapshot.hasData) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
+          if (snapshot.hasError) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+
+                children: [
+                  const Icon(Icons.error_outline, size: 48, color: Colors.red),
+
+                  const SizedBox(height: 12),
+
+                  Text(snapshot.error.toString(), textAlign: TextAlign.center),
+
+                  const SizedBox(height: 12),
+
+                  ElevatedButton(
+                    onPressed: () {
+                      setState(_reload);
+                    },
+                    child: const Text("Retry"),
+                  ),
+                ],
+              ),
+            );
+          }
           final networks = snapshot.data!;
 
           if (networks.isEmpty) {
-            return const Center(child: Text("No configured WiFi networks"));
+            return const Center(child: Text("No saved WiFi networks"));
           }
 
           return ListView.builder(

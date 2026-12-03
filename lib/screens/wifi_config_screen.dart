@@ -6,7 +6,9 @@ import 'status_tab.dart';
 import 'visible_networks_tab.dart';
 
 class WifiConfigScreen extends StatefulWidget {
-  const WifiConfigScreen({super.key});
+  final String statusUrl;
+
+  const WifiConfigScreen({super.key, required this.statusUrl});
 
   @override
   State<WifiConfigScreen> createState() => _WifiConfigScreenState();
@@ -19,7 +21,7 @@ class _WifiConfigScreenState extends State<WifiConfigScreen> {
   void initState() {
     super.initState();
 
-    service = BabyCamConfigService("http://192.168.4.1");
+    service = BabyCamConfigService(widget.statusUrl);
   }
 
   @override
@@ -33,7 +35,7 @@ class _WifiConfigScreenState extends State<WifiConfigScreen> {
 
           bottom: const TabBar(
             tabs: [
-              Tab(text: "Networks"),
+              Tab(text: "Saved Networks"),
 
               Tab(text: "Visible APs"),
 
