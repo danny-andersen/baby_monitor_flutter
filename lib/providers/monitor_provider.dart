@@ -32,25 +32,11 @@ class MonitorProvider extends ChangeNotifier {
   String? discoveredPassword;
   //time of last  ble request to fetch urls
   DateTime? lastBleRequest;
+  Future<void>? _activeBleScan;
+  int _generationOfBLEInfo = 0;
   //Whether the provider is currently running (start() has been called)
   bool _running = false;
-  BabyCamStatus remoteStatus = const BabyCamStatus(
-    batteryVolts: 0.0,
-    batteryPerc: 0,
-    charging: false,
-    cameraStatus: "",
-    videoAddr: "",
-    videoSSID: "",
-    videoPower: false,
-    videoSw: false,
-    drainPower: false,
-    micSw: false,
-    infraredLed: false,
-    lightLevel: 0,
-    ssid: "",
-    ip: "",
-    bleOn: false,
-  );
+  BabyCamStatus remoteStatus = BabyCamStatus.empty();
 
   //Services
   final BleService bleService = BleService();
@@ -66,6 +52,8 @@ class MonitorProvider extends ChangeNotifier {
   bool _statusRequestActive = false;
   bool _cameraRequestActive = false;
   bool requiresWifiSetup = false;
+  bool wifiSetupWarningShown = false;
+  bool showWifiSetupWarning = false;
 
   final PreferencesService preferences = PreferencesService();
 
@@ -95,7 +83,6 @@ class MonitorProvider extends ChangeNotifier {
     }
 
     _startRemotePolling();
-
     _startCameraWatchdog();
   }
 
@@ -127,9 +114,11 @@ class MonitorProvider extends ChangeNotifier {
     _startRemotePolling();
     _startCameraWatchdog();
 
-    if (audioUrl.isNotEmpty) {
-      await audioStreamer.start();
-    }
+    // if (remoteStatus.micSw == 1 &&
+    //     audioUrl.isNotEmpty &&
+    //     !audioStreamer.isRunning) {
+    //   await audioStreamer.start();
+    // }
   }
 
   Future<bool> requestPermissions() async {
@@ -174,10 +163,6 @@ class MonitorProvider extends ChangeNotifier {
       "Loaded cached config: $cachedSsid, $audioUrl, $statusUrl, $cameraUrl, $cameraHealth, $videoIp",
     );
 
-    if (audioUrl.isNotEmpty) {
-      audioStreamer.changeAudioUrl(audioUrl);
-    }
-
     notifyListeners();
   }
   //------------------------------------
@@ -208,10 +193,13 @@ class MonitorProvider extends ChangeNotifier {
     try {
       final status = await _statusService.fetchStatus(statusUrl);
       // print("Fetched remote status: $status");
-
       updateRemoteStatus(status);
     } catch (e) {
-      batteryStatusError(e.toString());
+      cameraUp = false;
+      audioStreamer.setStatus("Audio stream unavailable");
+      updateRemoteStatus(BabyCamStatus.empty());
+      print("Remote status failed ($e): Attempting to refresh URLs from BLE");
+      doBLEScan();
     }
 
     _statusRequestActive = false;
@@ -224,14 +212,21 @@ class MonitorProvider extends ChangeNotifier {
     updateCameraStatus(status.cameraStatus);
 
     audioStreamer.setMicrophoneEnabled(status.micSw);
-    if (!status.micSw) {
+    if (status.micSw == 0) {
       if (audioStreamer.isRunning) {
         audioStreamer.stop();
-        audioStreamer.setStatus("Microphone switched off");
       }
-    } else if (!audioStreamer.isRunning && audioUrl.isNotEmpty) {
+    } else if (status.micSw == -1) {
+      if (audioStreamer.isRunning) {
+        audioStreamer.stop();
+      }
+    } else if (status.micSw == 1 &&
+        !audioStreamer.isRunning &&
+        audioUrl.isNotEmpty &&
+        !requiresWifiSetup) {
+      //Only start the audio streamer if we are not in Wi-Fi setup mode, since the audio URL may be invalid during setup
+      //Note that is will also start the streamer
       audioStreamer.changeAudioUrl(audioUrl);
-      audioStreamer.start();
     }
     notifyListeners();
   }
@@ -262,7 +257,7 @@ class MonitorProvider extends ChangeNotifier {
   Future<void> checkCamera() async {
     if (_cameraRequestActive ||
         remoteStatus.videoAddr == "0.0.0.0" ||
-        remoteStatus.videoSw == false ||
+        remoteStatus.videoSw != 1 ||
         remoteStatus.cameraStatus.contains("powered off")) {
       return;
     }
@@ -330,7 +325,7 @@ class MonitorProvider extends ChangeNotifier {
   }
 
   void updateCameraStatus(String status) {
-    if (!remoteStatus.videoSw) {
+    if (remoteStatus.videoSw == 0) {
       cameraStatus = "Remote camera is switched off";
     } else if (status.startsWith("is")) {
       cameraStatus = "Remote camera $status";
@@ -340,7 +335,8 @@ class MonitorProvider extends ChangeNotifier {
 
     if (cameraStatus.contains("powered off") &&
         !cameraStatus.contains("battery") &&
-        remoteStatus.videoSw) {
+        remoteStatus.videoSw == 1 &&
+        !requiresWifiSetup) {
       requestPowerOnCamera();
     }
 
@@ -359,28 +355,33 @@ class MonitorProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> batteryStatusError(String message) async {
-    cameraUp = false;
-
-    cameraStatus = "Remote device unavailable";
-
-    notifyListeners();
-
+  Future<void> doBLEScan() async {
     if (lastBleRequest != null &&
         DateTime.now().difference(lastBleRequest!).inSeconds < 15) {
       return;
     }
-    print(
-      "Attempting to refresh URLs from BLE due to battery status error: $message",
-    );
+    if (_activeBleScan != null) {
+      print("Waiting for existing BLE scan");
+
+      return _activeBleScan;
+    }
+    print("Starting BLE scan to refresh URLs");
     lastBleRequest = DateTime.now();
-    await refreshUrlsFromBle();
+    _activeBleScan = refreshUrlsFromBle();
+    try {
+      await _activeBleScan;
+    } finally {
+      _activeBleScan = null;
+    }
   }
 
   Future<void> refreshUrlsFromBle() async {
+    final generation = _generationOfBLEInfo;
+
     final info = await bleService.discoverUrls();
 
-    if (info == null) {
+    if (info == null || generation != _generationOfBLEInfo) {
+      //No data or a new BLE scan has started since this one began, so ignore the results
       return;
     }
 
@@ -400,19 +401,81 @@ class MonitorProvider extends ChangeNotifier {
 
     if (currentSSID != info.ssid) {
       //Connect to the discovered Wi-Fi network - if we are already connected to the same SSID, this will be a no-op
+      print("Connecting to discovered Wi-Fi network: ${info.ssid}");
       await wifiService.connect(info.ssid, info.password);
       currentSSID = info.ssid;
     }
 
     if (info.ssid.startsWith("BABY-CAM")) {
       requiresWifiSetup = true;
+      if (!wifiSetupWarningShown) {
+        showWifiSetupWarning = true;
+      }
+    } else {
+      requiresWifiSetup = false;
+      showWifiSetupWarning = false;
+      wifiSetupWarningShown = false;
     }
 
     audioUrl = "http://${info.ip}:8081/";
     statusUrl = "http://${info.ip}:8080/";
 
-    audioStreamer.changeAudioUrl(audioUrl);
+    notifyListeners();
+  }
 
+  void acknowledgeWifiSetupWarning() {
+    if (!requiresWifiSetup) {
+      return;
+    }
+    wifiSetupWarningShown = true;
+    showWifiSetupWarning = false;
+    notifyListeners();
+  }
+
+  Future<void> reset() async {
+    print("Resetting monitor provider");
+
+    //----------------------------------
+    // Stop everything
+    //----------------------------------
+
+    await pause();
+    await audioStreamer.stop();
+
+    if (_activeBleScan != null) {
+      print("Waiting for BLE scan to finish");
+
+      await _activeBleScan;
+    }
+    //----------------------------------
+    // Reset state
+    //----------------------------------
+
+    requiresWifiSetup = false;
+    wifiSetupWarningShown = false;
+    showWifiSetupWarning = false;
+    cameraUrl = "";
+    cameraHealth = "";
+    audioUrl = "";
+    statusUrl = "";
+    audioLevel = 0;
+    cachedSsid = '';
+    remoteStatus = BabyCamStatus.empty();
+    //Increment the generation of BLE info so that any in-progress BLE scans will be ignored
+    _generationOfBLEInfo++;
+    //----------------------------------
+    // Restart from scratch
+    //----------------------------------
+
+    await start();
+
+    notifyListeners();
+  }
+
+  void wifiConfigurationCompleted() {
+    requiresWifiSetup = false;
+    wifiSetupWarningShown = false;
+    showWifiSetupWarning = false;
     notifyListeners();
   }
 

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../services/babycam_config_service.dart';
+import '../providers/monitor_provider.dart';
 import 'config_networks_tab.dart';
 import 'status_tab.dart';
 import 'visible_networks_tab.dart';
@@ -46,7 +48,12 @@ class _WifiConfigScreenState extends State<WifiConfigScreen> {
 
         body: TabBarView(
           children: [
-            ConfiguredNetworksTab(service: service),
+            ConfiguredNetworksTab(
+              service: service,
+              onConfigurationComplete: () async {
+                context.read<MonitorProvider>().wifiConfigurationCompleted();
+              },
+            ),
 
             VisibleNetworksTab(service: service),
 

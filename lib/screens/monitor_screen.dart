@@ -14,14 +14,7 @@ class MonitorScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) {
-        final provider = MonitorProvider();
-        provider.start();
-        return provider;
-      },
-      child: const _MonitorView(),
-    );
+    return const _MonitorView();
   }
 }
 
@@ -92,17 +85,6 @@ class _MonitorViewState extends State<_MonitorView>
 
   @override
   Widget build(BuildContext context) {
-    if (context.read<MonitorProvider>().requiresWifiSetup) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => WifiConfigScreen(
-            statusUrl: context.read<MonitorProvider>().statusUrl,
-          ),
-        ),
-      );
-    }
-
     return Consumer<MonitorProvider>(
       builder: (context, monitor, _) {
         final isLandscape =

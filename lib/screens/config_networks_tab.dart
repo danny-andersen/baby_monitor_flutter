@@ -5,8 +5,13 @@ import '../services/babycam_config_service.dart';
 
 class ConfiguredNetworksTab extends StatefulWidget {
   final BabyCamConfigService service;
+  final Future<void> Function() onConfigurationComplete;
 
-  const ConfiguredNetworksTab({super.key, required this.service});
+  const ConfiguredNetworksTab({
+    super.key,
+    required this.service,
+    required this.onConfigurationComplete,
+  });
 
   @override
   State<ConfiguredNetworksTab> createState() => _ConfiguredNetworksTabState();
@@ -127,7 +132,6 @@ class _ConfiguredNetworksTabState extends State<ConfiguredNetworksTab> {
 
     await showDialog(
       context: context,
-
       builder: (context) {
         return AlertDialog(
           title: Text(existing == null ? "Add Network" : "Edit Network"),
@@ -163,18 +167,49 @@ class _ConfiguredNetworksTabState extends State<ConfiguredNetworksTab> {
 
             FilledButton(
               onPressed: () async {
+                //----------------------------------
+                // Save network
+                //----------------------------------
+
                 if (existing != null) {
                   await widget.service.deleteNetwork(existing.ssid);
                 }
-                await widget.service.addNetwork(
-                  ssid: ssidController.text,
 
+                await widget.service.addNetwork(
+                  ssid: ssidController.text.trim(),
                   password: passwordController.text,
                 );
 
+                //----------------------------------
+                // Close edit dialog
+                //----------------------------------
                 if (mounted) {
                   Navigator.pop(context);
+                  // //----------------------------------
+                  // // Inform the user
+                  // //----------------------------------
+                  // ScaffoldMessenger.of(context).showSnackBar(
+                  //   const SnackBar(
+                  //     duration: Duration(seconds: 8),
+                  //     content: Text(
+                  //       "WiFi configuration saved. Waiting for Baby Cam to connect...",
+                  //     ),
+                  //   ),
+                  // );
+
+                  //----------------------------------
+                  // Notify provider
+                  //----------------------------------
+                  // await widget.onConfigurationComplete();
                 }
+                // } catch (e) {
+                //   if (!mounted) {
+                //     return;
+                //   }
+                //   ScaffoldMessenger.of(context).showSnackBar(
+                //     SnackBar(content: Text("Failed to save network: $e")),
+                //   );
+                // }
               },
 
               child: const Text("Save"),

@@ -20,65 +20,85 @@ class BabyCamConfigService {
   }
 
   Future<List<WifiNetwork>> configuredNetworks() async {
-    final response = await http
-        .get(_endpoint('/wifi/list'))
-        .timeout(normalTimeout);
+    try {
+      final response = await http
+          .get(_endpoint('/wifi/list'))
+          .timeout(normalTimeout);
 
-    if (response.statusCode != 200) {
-      throw Exception("Failed to retrieve configured networks");
+      if (response.statusCode != 200) {
+        throw Exception("Failed to retrieve configured networks");
+      }
+
+      final list = jsonDecode(response.body) as List;
+
+      return list.map((e) => WifiNetwork.fromJson(e)).toList();
+    } catch (e) {
+      print("Error fetching configured networks: $e");
+      rethrow;
     }
-
-    final list = jsonDecode(response.body) as List;
-
-    return list.map((e) => WifiNetwork.fromJson(e)).toList();
   }
 
   Future<List<WifiNetwork>> visibleNetworks() async {
-    final response = await http
-        .get(_endpoint('/wifi/scan'))
-        .timeout(scanTimeout);
+    try {
+      final response = await http
+          .get(_endpoint('/wifi/scan'))
+          .timeout(scanTimeout);
 
-    if (response.statusCode != 200) {
-      throw Exception("WiFi scan failed");
+      if (response.statusCode != 200) {
+        throw Exception("WiFi scan failed");
+      }
+
+      final list = jsonDecode(response.body) as List;
+
+      return list.map((e) => WifiNetwork.fromJson(e)).toList();
+    } catch (e) {
+      print("Error scanning for visible networks: $e");
+      rethrow;
     }
-
-    final list = jsonDecode(response.body) as List;
-
-    return list.map((e) => WifiNetwork.fromJson(e)).toList();
   }
 
   Future<void> addNetwork({
     required String ssid,
     required String password,
   }) async {
-    await http.post(
-      _endpoint("/wifi/add"),
-
-      headers: {"Content-Type": "application/json"},
-
-      body: jsonEncode({"ssid": ssid, "password": password}),
-    );
+    try {
+      await http.post(
+        _endpoint("/wifi/add"),
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({"ssid": ssid, "password": password}),
+      );
+    } catch (e) {
+      print("Error adding network: $e");
+      rethrow;
+    }
   }
 
   Future<void> deleteNetwork(String ssid) async {
-    await http.post(
-      _endpoint("/wifi/delete"),
-
-      headers: {"Content-Type": "application/json"},
-
-      body: jsonEncode({"ssid": ssid}),
-    );
+    try {
+      await http.post(
+        _endpoint("/wifi/delete"),
+        headers: {"Content-Type": "application/json"},
+        body: jsonEncode({"ssid": ssid}),
+      );
+    } catch (e) {
+      print("Error deleting network: $e");
+      rethrow;
+    }
   }
 
   Future<BabyCamStatus> getStatus() async {
-    final response = await http
-        .get(_endpoint('/status'))
-        .timeout(normalTimeout);
+    try {
+      final response = await http
+          .get(_endpoint('/status'))
+          .timeout(normalTimeout);
 
-    if (response.statusCode != 200) {
-      throw Exception("Failed to retrieve status");
+      if (response.statusCode != 200) {
+        throw Exception("Failed to retrieve status");
+      }
+      return BabyCamStatus.fromJson(jsonDecode(response.body));
+    } catch (e) {
+      print("Error fetching status: $e");
+      rethrow;
     }
-
-    return BabyCamStatus.fromJson(jsonDecode(response.body));
   }
 }
