@@ -98,22 +98,36 @@ class _StatusTabState extends State<StatusTab> {
                 child: ListTile(
                   title: const Text("Camera"),
                   subtitle: Text(
-                    s.videoSw
-                        ? "Camera ${s.cameraStatus}, Power: ${s.videoPower ? 'On' : 'Off'}, SSID:${s.videoSSID} IP: ${s.videoAddr}"
-                        : "Camera is switched off",
+                    s.videoSw == 1
+                        ? "Camera ${s.cameraStatus}, Power: ${s.videoPower == 1 ? 'On' : 'Off'}, SSID:${s.videoSSID} IP: ${s.videoAddr}"
+                        : s.videoSw == 0
+                        ? "Camera is switched off"
+                        : "Camera is unavailable",
                   ),
                 ),
               ),
               Card(
                 child: ListTile(
                   title: const Text("Drain Power"),
-                  subtitle: Text(s.drainPower ? "On" : "Off"),
+                  subtitle: Text(
+                    s.drainPower == 1
+                        ? "On"
+                        : s.drainPower == 0
+                        ? "Off"
+                        : "Unknown",
+                  ),
                 ),
               ),
               Card(
                 child: ListTile(
                   title: const Text("Microphone"),
-                  subtitle: Text(s.micSw ? "On" : "Off"),
+                  subtitle: Text(
+                    s.micSw == 1
+                        ? "On"
+                        : s.micSw == 0
+                        ? "Off"
+                        : "Unknown",
+                  ),
                 ),
               ),
               Card(
@@ -126,14 +140,24 @@ class _StatusTabState extends State<StatusTab> {
                         ? 'Moderate'
                         : s.lightLevel > 25
                         ? 'Dim'
-                        : 'Dark'}), Infrared LED ${s.infraredLed ? 'On' : 'Off'}",
+                        : 'Dark'}), Infrared LED ${s.infraredLed == 1
+                        ? 'On'
+                        : s.infraredLed == 0
+                        ? 'Off'
+                        : 'Unknown'}",
                   ),
                 ),
               ),
               Card(
                 child: ListTile(
                   title: const Text("Bluetooth (BLE)"),
-                  subtitle: Text(s.bleOn ? "Enabled" : "Disabled"),
+                  subtitle: Text(
+                    s.bleOn == 1
+                        ? "Enabled"
+                        : s.bleOn == 0
+                        ? "Disabled"
+                        : "Unknown",
+                  ),
                 ),
               ),
             ],

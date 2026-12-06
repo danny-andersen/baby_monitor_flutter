@@ -42,7 +42,6 @@ class AudioStreamer {
       return;
     }
     if (!microphoneEnabled) {
-      setStatus("Microphone switched off");
       _volumeController.add(0.0);
       return;
     }
@@ -68,8 +67,13 @@ class AudioStreamer {
 
   bool get isRunning => _connected || _connecting;
 
-  void setMicrophoneEnabled(bool enabled) {
-    microphoneEnabled = enabled;
+  void setMicrophoneEnabled(int enabled) {
+    microphoneEnabled = enabled == 1;
+    if (enabled == 0) {
+      setStatus("Microphone switched off");
+    } else if (enabled == -1) {
+      setStatus("Audio stream unavailable");
+    }
   }
 
   Future<void> stop() async {
@@ -117,7 +121,6 @@ class AudioStreamer {
   Future<void> _connect() async {
     if (!microphoneEnabled) {
       _volumeController.add(0.0);
-      setStatus("Microphone switched off");
       return;
     }
     if (_disposed) {
@@ -157,11 +160,12 @@ class AudioStreamer {
         if (age > const Duration(seconds: 10)) {
           print("Audio watchdog timeout");
           _volumeController.add(0.0);
-          setStatus("Audio stream connection lost,\n reconnecting...");
           _watchdog?.cancel();
           _watchdog = null;
-
-          _forceReconnect();
+          if (microphoneEnabled) {
+            setStatus("Audio stream connection lost,\n reconnecting...");
+            _forceReconnect();
+          }
         }
       });
       print("Connected to audio stream at $audioUrl");
