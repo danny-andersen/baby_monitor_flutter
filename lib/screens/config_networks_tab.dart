@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../models/wifi_network.dart';
 import '../services/babycam_config_service.dart';
+import '../providers/monitor_provider.dart';
 
 class ConfiguredNetworksTab extends StatefulWidget {
   final BabyCamConfigService service;
@@ -100,7 +102,17 @@ class _ConfiguredNetworksTabState extends State<ConfiguredNetworksTab> {
 
                         onPressed: () async {
                           await _showNetworkDialog(existing: network);
+                          final saved = await _showNetworkDialog();
+                          if (saved == true) {
+                            if (!mounted) {
+                              return;
+                            }
+                            context
+                                .read<MonitorProvider>()
+                                .wifiConfigurationCompleted();
 
+                            return;
+                          }
                           setState(_reload);
                         },
                       ),
@@ -125,98 +137,74 @@ class _ConfiguredNetworksTabState extends State<ConfiguredNetworksTab> {
     );
   }
 
-  Future<void> _showNetworkDialog({WifiNetwork? existing}) async {
+  Future<bool> _showNetworkDialog({WifiNetwork? existing}) async {
     final ssidController = TextEditingController(text: existing?.ssid ?? "");
 
     final passwordController = TextEditingController();
 
-    await showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(existing == null ? "Add Network" : "Edit Network"),
+    return await showDialog(
+          context: context,
+          builder: (context) {
+            return AlertDialog(
+              title: Text(existing == null ? "Add Network" : "Edit Network"),
 
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
 
-            children: [
-              TextField(
-                controller: ssidController,
+                children: [
+                  TextField(
+                    controller: ssidController,
 
-                decoration: const InputDecoration(labelText: "SSID"),
+                    decoration: const InputDecoration(labelText: "SSID"),
+                  ),
+
+                  TextField(
+                    controller: passwordController,
+
+                    decoration: const InputDecoration(labelText: "Password"),
+
+                    obscureText: true,
+                  ),
+                ],
               ),
 
-              TextField(
-                controller: passwordController,
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(context).pop(false);
+                  },
 
-                decoration: const InputDecoration(labelText: "Password"),
+                  child: const Text("Cancel"),
+                ),
 
-                obscureText: true,
-              ),
-            ],
-          ),
+                FilledButton(
+                  onPressed: () async {
+                    //----------------------------------
+                    // Save network
+                    //----------------------------------
 
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
+                    if (existing != null) {
+                      await widget.service.deleteNetwork(existing.ssid);
+                    }
 
-              child: const Text("Cancel"),
-            ),
+                    await widget.service.addNetwork(
+                      ssid: ssidController.text.trim(),
+                      password: passwordController.text,
+                    );
+                    //----------------------------------
+                    // Close edit dialog
+                    //----------------------------------
+                    if (mounted) {
+                      Navigator.of(context).pop(true);
+                    }
+                  },
 
-            FilledButton(
-              onPressed: () async {
-                //----------------------------------
-                // Save network
-                //----------------------------------
-
-                if (existing != null) {
-                  await widget.service.deleteNetwork(existing.ssid);
-                }
-
-                await widget.service.addNetwork(
-                  ssid: ssidController.text.trim(),
-                  password: passwordController.text,
-                );
-
-                //----------------------------------
-                // Close edit dialog
-                //----------------------------------
-                if (mounted) {
-                  Navigator.pop(context);
-                  // //----------------------------------
-                  // // Inform the user
-                  // //----------------------------------
-                  // ScaffoldMessenger.of(context).showSnackBar(
-                  //   const SnackBar(
-                  //     duration: Duration(seconds: 8),
-                  //     content: Text(
-                  //       "WiFi configuration saved. Waiting for Baby Cam to connect...",
-                  //     ),
-                  //   ),
-                  // );
-
-                  //----------------------------------
-                  // Notify provider
-                  //----------------------------------
-                  // await widget.onConfigurationComplete();
-                }
-                // } catch (e) {
-                //   if (!mounted) {
-                //     return;
-                //   }
-                //   ScaffoldMessenger.of(context).showSnackBar(
-                //     SnackBar(content: Text("Failed to save network: $e")),
-                //   );
-                // }
-              },
-
-              child: const Text("Save"),
-            ),
-          ],
-        );
-      },
-    );
+                  child: const Text("Save"),
+                ),
+              ],
+            );
+          },
+        ) ??
+        false;
   }
 }
