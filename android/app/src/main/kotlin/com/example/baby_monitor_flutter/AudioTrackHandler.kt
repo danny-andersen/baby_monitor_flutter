@@ -1,4 +1,4 @@
-package com.example.baby_monitor_flutter
+package com.dsa.babycam_monitor
 
 import android.media.AudioFormat
 import android.media.AudioManager

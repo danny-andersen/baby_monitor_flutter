@@ -1,4 +1,4 @@
-package com.example.baby_monitor_flutter
+package com.dsa.babycam_monitor
 
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
