@@ -99,7 +99,7 @@ class MonitorProvider extends ChangeNotifier {
     //Leave the audio streamer running so that the user can still hear audio while the app is in the background
     // await audioStreamer.stop();
 
-    print("Monitor paused");
+    // print("Monitor paused");
   }
 
   Future<void> resume() async {
@@ -107,7 +107,7 @@ class MonitorProvider extends ChangeNotifier {
       return;
     }
 
-    print("Monitor resumed");
+    // print("Monitor resumed");
 
     _running = true;
 
@@ -138,13 +138,13 @@ class MonitorProvider extends ChangeNotifier {
 
     try {
       final status = await _statusService.fetchStatus(statusUrl);
-      print("Verified cached status URL: $status");
+      // print("Verified cached status URL: $status");
 
       updateRemoteStatus(status);
 
       return true;
     } catch (e) {
-      print("Error occurred while verifying cached URLs: $e");
+      // print("Error occurred while verifying cached URLs: $e");
       return false;
     }
   }
@@ -159,9 +159,7 @@ class MonitorProvider extends ChangeNotifier {
     cameraHealth = config.cameraHealth;
     videoIp = config.videoIp;
 
-    print(
-      "Loaded cached config: $cachedSsid, $audioUrl, $statusUrl, $cameraUrl, $cameraHealth, $videoIp",
-    );
+    // print("Loaded cached config: $cachedSsid, $audioUrl, $statusUrl, $cameraUrl, $cameraHealth, $videoIp",);
 
     notifyListeners();
   }
@@ -196,9 +194,12 @@ class MonitorProvider extends ChangeNotifier {
       updateRemoteStatus(status);
     } catch (e) {
       cameraUp = false;
-      audioStreamer.setStatus("Audio stream unavailable");
+      if (!audioStreamer.isRunning) {
+        //If audio stream is already running, don't change the status message, since it may be a temporary network blip
+        audioStreamer.setStatus("Audio stream unavailable");
+      }
       updateRemoteStatus(BabyCamStatus.empty());
-      print("Remote status failed ($e): Attempting to refresh URLs from BLE");
+      // print("Remote status failed ($e): Attempting to refresh URLs from BLE");
       doBLEScan();
     }
 
@@ -215,10 +216,13 @@ class MonitorProvider extends ChangeNotifier {
     if (status.micSw == 0) {
       if (audioStreamer.isRunning) {
         audioStreamer.stop();
+        audioStreamer.setStatus("Microphone switched off");
       }
     } else if (status.micSw == -1) {
-      if (audioStreamer.isRunning) {
-        audioStreamer.stop();
+      if (!audioStreamer.isRunning) {
+        //If audio stream is already running, don't change the status message, since it may be a temporary network blip
+        //The audio streamer will automatically stop if the audio stream is unavailable, so we don't need to do that here
+        audioStreamer.setStatus("Audio unavailable");
       }
     } else if (status.micSw == 1 &&
         !audioStreamer.isRunning &&
@@ -226,13 +230,17 @@ class MonitorProvider extends ChangeNotifier {
         !requiresWifiSetup) {
       //Only start the audio streamer if we are not in Wi-Fi setup mode, since the audio URL may be invalid during setup
       //Note that is will also start the streamer
-      audioStreamer.changeAudioUrl(audioUrl);
+      if (audioStreamer.audioUrl != audioUrl) {
+        audioStreamer.changeAudioUrl(audioUrl);
+      } else if (!audioStreamer.isRunning) {
+        audioStreamer.start();
+      }
     }
     notifyListeners();
   }
 
   void toggleAudio() {
-    print("Toggling audio from $audioEnabled to ${!audioEnabled}");
+    // print("Toggling audio from $audioEnabled to ${!audioEnabled}");
     audioEnabled = !audioEnabled;
 
     audioStreamer.audioEnabled = audioEnabled;
@@ -361,11 +369,11 @@ class MonitorProvider extends ChangeNotifier {
       return;
     }
     if (_activeBleScan != null) {
-      print("Waiting for existing BLE scan");
+      // print("Waiting for existing BLE scan");
 
       return _activeBleScan;
     }
-    print("Starting BLE scan to refresh URLs");
+    // print("Starting BLE scan to refresh URLs");
     lastBleRequest = DateTime.now();
     _activeBleScan = refreshUrlsFromBle();
     try {
@@ -401,7 +409,7 @@ class MonitorProvider extends ChangeNotifier {
 
     if (currentSSID != info.ssid) {
       //Connect to the discovered Wi-Fi network - if we are already connected to the same SSID, this will be a no-op
-      print("Connecting to discovered Wi-Fi network: ${info.ssid}");
+      // print("Connecting to discovered Wi-Fi network: ${info.ssid}");
       await wifiService.connect(info.ssid, info.password);
       currentSSID = info.ssid;
     }
@@ -433,7 +441,7 @@ class MonitorProvider extends ChangeNotifier {
   }
 
   Future<void> reset() async {
-    print("Resetting monitor provider");
+    // print("Resetting monitor provider");
 
     //----------------------------------
     // Stop everything
@@ -443,7 +451,7 @@ class MonitorProvider extends ChangeNotifier {
     await audioStreamer.stop();
 
     if (_activeBleScan != null) {
-      print("Waiting for BLE scan to finish");
+      // print("Waiting for BLE scan to finish");
 
       await _activeBleScan;
     }

@@ -20,7 +20,7 @@ class RemoteStatusService {
 
       return BabyCamStatus.fromJson(json);
     } catch (e) {
-      print("Error fetching remote status: $e");
+      // print("Error fetching remote status: $e");
       rethrow;
     }
   }
@@ -39,7 +39,7 @@ class RemoteStatusService {
 
       return json["camera_ok"] == true;
     } catch (e) {
-      print("Error checking camera availability: $e");
+      // print("Error checking camera availability: $e");
       return false;
     }
   }
@@ -47,16 +47,16 @@ class RemoteStatusService {
   Future<void> requestPowerOn(String statusUrl) async {
     final url = "${statusUrl}video?req=1";
 
-    print("Requesting power on: $url");
+    // print("Requesting power on: $url");
 
     try {
       final response = await http
           .get(Uri.parse(url))
           .timeout(const Duration(seconds: 5));
 
-      print("Power on response code: ${response.statusCode}");
+      // print("Power on response code: ${response.statusCode}");
 
-      print("Power on response body: '${response.body}'");
+      // print("Power on response body: '${response.body}'");
     } catch (e, stack) {
       print("Error requesting power on: $e");
       print(stack);

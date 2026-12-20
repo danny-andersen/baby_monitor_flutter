@@ -33,7 +33,7 @@ class BabyCamConfigService {
 
       return list.map((e) => WifiNetwork.fromJson(e)).toList();
     } catch (e) {
-      print("Error fetching configured networks: $e");
+      // print("Error fetching configured networks: $e");
       rethrow;
     }
   }
@@ -52,7 +52,7 @@ class BabyCamConfigService {
 
       return list.map((e) => WifiNetwork.fromJson(e)).toList();
     } catch (e) {
-      print("Error scanning for visible networks: $e");
+      // print("Error scanning for visible networks: $e");
       rethrow;
     }
   }
@@ -68,7 +68,7 @@ class BabyCamConfigService {
         body: jsonEncode({"ssid": ssid, "password": password}),
       );
     } catch (e) {
-      print("Error adding network: $e");
+      // print("Error adding network: $e");
       rethrow;
     }
   }
@@ -81,7 +81,7 @@ class BabyCamConfigService {
         body: jsonEncode({"ssid": ssid}),
       );
     } catch (e) {
-      print("Error deleting network: $e");
+      // print("Error deleting network: $e");
       rethrow;
     }
   }
@@ -97,7 +97,7 @@ class BabyCamConfigService {
       }
       return BabyCamStatus.fromJson(jsonDecode(response.body));
     } catch (e) {
-      print("Error fetching status: $e");
+      // print("Error fetching status: $e");
       rethrow;
     }
   }

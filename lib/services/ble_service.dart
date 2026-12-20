@@ -64,7 +64,7 @@ class BleService {
               encryptedText,
               aesKeyHex,
             );
-            print("Decrypted BLE payload: $json");
+            // print("Decrypted BLE payload: $json");
             return BleDeviceInfo(
               ssid: json["ssid"] ?? "",
               password: json["password"] ?? "",
@@ -73,12 +73,12 @@ class BleService {
           }
         }
       } catch (e) {
-        print("Error during BLE service characteristic read: $e");
+        // print("Error during BLE service characteristic read: $e");
       } finally {
         await target!.disconnect();
       }
     } catch (e) {
-      print("Error during BLE service scan and connect: $e");
+      // print("Error during BLE service scan and connect: $e");
     } finally {
       await subscription.cancel();
 

@@ -22,7 +22,7 @@ class PreferencesService {
 
     final json = jsonDecode(jsonString);
 
-    print("Loaded default config: $jsonString");
+    // print("Loaded default config: $jsonString");
     return NetworkConfig(
       ssid: json["ssid"] ?? '',
       audioUrl: json["audioUrl"] ?? '',
@@ -37,7 +37,7 @@ class PreferencesService {
     final prefs = await SharedPreferences.getInstance();
 
     final data = prefs.getString(_networkKey);
-    print("Loaded network config from prefs: $data");
+    // print("Loaded network config from prefs: $data");
 
     if (data == null || data.isEmpty || data == '{}') {
       return await _loadDefaultConfig();
