@@ -54,6 +54,8 @@ class MonitorProvider extends ChangeNotifier {
   bool requiresWifiSetup = false;
   bool wifiSetupWarningShown = false;
   bool showWifiSetupWarning = false;
+  int cameraRefreshCounter = 0;
+  bool _cameraReloadPending = false;
 
   final PreferencesService preferences = PreferencesService();
 
@@ -112,6 +114,8 @@ class MonitorProvider extends ChangeNotifier {
     _running = true;
 
     _startRemotePolling();
+    //Check the camera immediately on resume, since it may have changed while the app was in the background
+    checkCamera();
     _startCameraWatchdog();
 
     // if (remoteStatus.micSw == 1 &&
@@ -264,31 +268,69 @@ class MonitorProvider extends ChangeNotifier {
 
   Future<void> checkCamera() async {
     if (_cameraRequestActive ||
+        cameraHealth.isEmpty ||
         remoteStatus.videoAddr == "0.0.0.0" ||
         remoteStatus.videoSw != 1 ||
         remoteStatus.cameraStatus.contains("powered off")) {
       return;
     }
 
-    if (cameraHealth.isEmpty) {
-      return;
-    }
-
     _cameraRequestActive = true;
 
+    final checkedUrl = cameraHealth;
+
     try {
-      final available = await _statusService.cameraAvailable(cameraHealth);
+      final available = await _statusService.cameraAvailable(checkedUrl);
 
-      cameraUp = available;
+      // Ignore an old response if the camera IP changed.
+      if (checkedUrl != cameraHealth) return;
 
-      if (!available) {
-        updateCameraStatus("unavailable");
+      if (available) {
+        if (!cameraUp || _cameraReloadPending) {
+          debugPrint("Camera recovered - recreating WebView");
+
+          cameraRefreshCounter++;
+          cameraUp = true;
+          _cameraReloadPending = false;
+
+          notifyListeners();
+        }
+      } else {
+        if (cameraUp) {
+          debugPrint("Camera unavailable");
+
+          cameraUp = false;
+          cameraStatus = "unavailable";
+          _cameraReloadPending = true;
+
+          notifyListeners();
+        }
       }
+    } catch (e) {
+      debugPrint("Camera health check failed: $e");
 
-      notifyListeners();
+      if (cameraUp) {
+        cameraUp = false;
+        cameraStatus = "unavailable";
+        _cameraReloadPending = true;
+        notifyListeners();
+      }
     } finally {
       _cameraRequestActive = false;
     }
+  }
+
+  void cameraWebViewError() {
+    if (!cameraUp) return;
+
+    debugPrint("Camera WebView failed");
+
+    cameraUp = false;
+    cameraStatus = "unavailable";
+
+    _cameraReloadPending = true;
+
+    notifyListeners();
   }
 
   @override
@@ -316,16 +358,17 @@ class MonitorProvider extends ChangeNotifier {
     if (ip.isEmpty || ip == "0.0.0.0") {
       return;
     }
-
     if (ip == videoIp) {
       return;
     }
-
     videoIp = ip;
 
     cameraUrl = "http://$ip:8081/";
-
     cameraHealth = "http://$ip:8081/health";
+
+    cameraUp = false;
+    _cameraReloadPending = true;
+    cameraRefreshCounter++;
 
     await saveCurrentConfig();
 

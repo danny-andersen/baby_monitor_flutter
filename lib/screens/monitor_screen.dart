@@ -111,15 +111,25 @@ class _MonitorViewState extends State<_MonitorView>
         child: AspectRatio(
           aspectRatio: 860.0 / 610.0,
 
-          child: monitor.cameraUp
-              ? CameraView(url: monitor.cameraUrl)
-              : CameraErrorWidget(
-                  status: monitor.cameraStatus.isEmpty
-                      ? 'Connecting to remote device\n\nPlease wait...'
-                      : monitor.cameraStatus,
-                ),
+          child: _buildCamera(monitor),
         ),
       ),
+    );
+  }
+
+  Widget _buildCamera(MonitorProvider monitor) {
+    if (monitor.cameraUp && monitor.cameraUrl.isNotEmpty) {
+      return CameraView(
+        key: ValueKey("${monitor.cameraUrl}-${monitor.cameraRefreshCounter}"),
+        url: monitor.cameraUrl,
+        onError: monitor.cameraWebViewError,
+      );
+    }
+
+    return CameraErrorWidget(
+      status: monitor.cameraStatus.isEmpty
+          ? "Connecting to remote device\n\nPlease wait..."
+          : "Video feed ${monitor.cameraStatus}\n\nRetrying...",
     );
   }
 
