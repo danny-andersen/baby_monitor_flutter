@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+import 'dart:collection';
 
 import 'audio_track_player.dart';
 
@@ -26,6 +27,23 @@ class AudioStreamer {
   Timer? _reconnectTimer;
   bool get isRunning => _running;
   bool get isConnected => _connected;
+
+  static const int blockSamples = 1024;
+  static const int blockBytes = blockSamples * 2;
+
+  static const int prebufferBlocks = 6;
+  static const int maxQueueBlocks = 16;
+  static const int fadeSamples = 160;
+
+  double gain = 3.0;
+
+  final List<int> _pendingPcm = [];
+  final Queue<Int16List> _playbackQueue = Queue<Int16List>();
+
+  bool _playbackStarted = false;
+  bool _needFadeIn = true;
+  bool _writerActive = false;
+  int _playbackGeneration = 0;
 
   final AudioTrackPlayer _player = AudioTrackPlayer();
   final StreamController<double> _volumeController =
@@ -115,6 +133,18 @@ class AudioStreamer {
     await stop();
     audioUrl = newUrl;
     await start();
+  }
+
+  void setAudioEnabled(bool enabled) {
+    if (audioEnabled == enabled) return;
+
+    audioEnabled = enabled;
+
+    _resetPlaybackBuffer();
+
+    if (enabled) {
+      _startPlaybackIfReady();
+    }
   }
 
   Future<void> _connect() async {
@@ -230,6 +260,8 @@ class AudioStreamer {
 
     setStatus("Reconnecting to audio");
 
+    _resetPlaybackBuffer();
+
     // print("Scheduling reconnect to audio stream at $audioUrl in 3 seconds");
 
     _reconnectTimer = Timer(const Duration(seconds: 2), () {
@@ -244,32 +276,158 @@ class AudioStreamer {
   void _processChunk(List<int> bytes) {
     _lastPacketTime = DateTime.now();
 
-    final mono = Int16List.view(Uint8List.fromList(bytes).buffer);
+    _pendingPcm.addAll(bytes);
 
-    _updateVolumeWindow(mono);
+    while (_pendingPcm.length >= blockBytes) {
+      final raw = _pendingPcm.sublist(0, blockBytes);
+      _pendingPcm.removeRange(0, blockBytes);
 
-    if (!audioEnabled) {
-      setStatus("Audio muted");
-      return;
-    } else {
-      setStatus("");
+      final mono = Int16List(blockSamples);
+
+      for (int i = 0; i < blockSamples; i++) {
+        final lo = raw[i * 2];
+        final hi = raw[i * 2 + 1];
+
+        final unsigned = lo | (hi << 8);
+
+        mono[i] = unsigned >= 0x8000 ? unsigned - 0x10000 : unsigned;
+      }
+
+      // Always update the meter, even when muted.
+      _updateVolumeWindow(mono);
+
+      if (!audioEnabled) {
+        setStatus("Audio muted");
+        continue;
+      } else {
+        setStatus("");
+      }
+
+      final stereo = _processPlaybackPcm(mono);
+
+      if (_playbackQueue.length >= maxQueueBlocks) {
+        _playbackQueue.removeFirst();
+      }
+
+      _playbackQueue.addLast(stereo);
     }
 
-    final stereo = _monoToStereo(mono);
-
-    _player.write(stereo);
+    _startPlaybackIfReady();
   }
 
-  Int16List _monoToStereo(Int16List mono) {
+  void _startPlaybackIfReady() {
+    if (!audioEnabled || !_running || !microphoneEnabled) {
+      return;
+    }
+
+    if (_playbackStarted) {
+      _drainPlaybackQueue();
+      return;
+    }
+
+    if (_playbackQueue.length < prebufferBlocks) {
+      return;
+    }
+
+    _playbackStarted = true;
+    _needFadeIn = true;
+
+    // print(
+    //   "Audio prebuffer complete: "
+    //   "${_playbackQueue.length} blocks",
+    // );
+
+    _drainPlaybackQueue();
+  }
+
+  Future<void> _drainPlaybackQueue() async {
+    if (_writerActive) return;
+
+    _writerActive = true;
+    final generation = _playbackGeneration;
+
+    try {
+      while (_running &&
+          audioEnabled &&
+          microphoneEnabled &&
+          _playbackStarted &&
+          generation == _playbackGeneration &&
+          _playbackQueue.isNotEmpty) {
+        final block = _playbackQueue.removeFirst();
+
+        if (_needFadeIn) {
+          _applyFadeIn(block);
+          _needFadeIn = false;
+        }
+
+        await _player.write(block);
+      }
+    } catch (e) {
+      // print("AudioTrack write error: $e");
+      _resetPlaybackBuffer();
+    } finally {
+      _writerActive = false;
+
+      if (_running &&
+          audioEnabled &&
+          microphoneEnabled &&
+          _playbackStarted &&
+          _playbackQueue.isNotEmpty) {
+        _drainPlaybackQueue();
+      }
+    }
+  }
+
+  void _applyFadeIn(Int16List stereo) {
+    final frames = min(fadeSamples, stereo.length ~/ 2);
+
+    if (frames <= 1) return;
+
+    for (int i = 0; i < frames; i++) {
+      final factor = i / (frames - 1);
+
+      stereo[i * 2] = (stereo[i * 2] * factor).round();
+
+      stereo[i * 2 + 1] = (stereo[i * 2 + 1] * factor).round();
+    }
+  }
+
+  Int16List _processPlaybackPcm(Int16List mono) {
+    double mean = 0.0;
+
+    for (final sample in mono) {
+      mean += sample;
+    }
+
+    mean /= mono.length;
+
     final stereo = Int16List(mono.length * 2);
 
     for (int i = 0; i < mono.length; i++) {
-      stereo[i * 2] = mono[i];
+      // Remove DC offset.
+      double sample = mono[i].toDouble() - mean;
 
-      stereo[i * 2 + 1] = mono[i];
+      // Apply playback gain.
+      sample *= gain;
+
+      // Saturate rather than wrap.
+      final int output = sample.round().clamp(-32768, 32767).toInt();
+
+      stereo[i * 2] = output;
+      stereo[i * 2 + 1] = output;
     }
 
     return stereo;
+  }
+
+  void _resetPlaybackBuffer() {
+    _playbackGeneration++;
+
+    _pendingPcm.clear();
+    _playbackQueue.clear();
+
+    _playbackStarted = false;
+    _needFadeIn = true;
   }
 
   void _updateVolumeWindow(Int16List samples) {

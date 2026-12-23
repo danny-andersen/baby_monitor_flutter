@@ -244,10 +244,9 @@ class MonitorProvider extends ChangeNotifier {
   }
 
   void toggleAudio() {
-    // print("Toggling audio from $audioEnabled to ${!audioEnabled}");
     audioEnabled = !audioEnabled;
 
-    audioStreamer.audioEnabled = audioEnabled;
+    audioStreamer.setAudioEnabled(audioEnabled);
 
     notifyListeners();
   }
