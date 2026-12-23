@@ -44,6 +44,9 @@ class AudioStreamer {
   bool _needFadeIn = true;
   bool _writerActive = false;
   int _playbackGeneration = 0;
+  bool _prebuffering = true;
+  int _queueUnderruns = 0;
+  int _droppedBlocks = 0;
 
   final AudioTrackPlayer _player = AudioTrackPlayer();
   final StreamController<double> _volumeController =
@@ -307,8 +310,10 @@ class AudioStreamer {
 
       if (_playbackQueue.length >= maxQueueBlocks) {
         _playbackQueue.removeFirst();
-      }
+        _droppedBlocks++;
 
+        print("Audio blocks dropped: $_droppedBlocks");
+      }
       _playbackQueue.addLast(stereo);
     }
 
@@ -316,26 +321,25 @@ class AudioStreamer {
   }
 
   void _startPlaybackIfReady() {
-    if (!audioEnabled || !_running || !microphoneEnabled) {
+    if (!_running || !audioEnabled || !microphoneEnabled) {
       return;
     }
 
-    if (_playbackStarted) {
-      _drainPlaybackQueue();
-      return;
+    if (_writerActive) return;
+
+    if (_prebuffering) {
+      if (_playbackQueue.length < prebufferBlocks) {
+        return;
+      }
+
+      // print(
+      //   "Audio prebuffer complete: "
+      //   "${_playbackQueue.length} blocks",
+      // );
+
+      _prebuffering = false;
+      _needFadeIn = true;
     }
-
-    if (_playbackQueue.length < prebufferBlocks) {
-      return;
-    }
-
-    _playbackStarted = true;
-    _needFadeIn = true;
-
-    // print(
-    //   "Audio prebuffer complete: "
-    //   "${_playbackQueue.length} blocks",
-    // );
 
     _drainPlaybackQueue();
   }
@@ -350,9 +354,20 @@ class AudioStreamer {
       while (_running &&
           audioEnabled &&
           microphoneEnabled &&
-          _playbackStarted &&
-          generation == _playbackGeneration &&
-          _playbackQueue.isNotEmpty) {
+          generation == _playbackGeneration) {
+        if (_playbackQueue.isEmpty) {
+          _queueUnderruns++;
+
+          print(
+            "Playback queue empty "
+            "(count=$_queueUnderruns)",
+          );
+
+          _prebuffering = true;
+          _needFadeIn = true;
+          break;
+        }
+
         final block = _playbackQueue.removeFirst();
 
         if (_needFadeIn) {
@@ -363,17 +378,19 @@ class AudioStreamer {
         await _player.write(block);
       }
     } catch (e) {
-      // print("AudioTrack write error: $e");
-      _resetPlaybackBuffer();
+      print("Audio playback error: $e");
+
+      _prebuffering = true;
+      _needFadeIn = true;
     } finally {
       _writerActive = false;
 
       if (_running &&
           audioEnabled &&
           microphoneEnabled &&
-          _playbackStarted &&
-          _playbackQueue.isNotEmpty) {
-        _drainPlaybackQueue();
+          generation == _playbackGeneration &&
+          _playbackQueue.length >= (_prebuffering ? prebufferBlocks : 1)) {
+        _startPlaybackIfReady();
       }
     }
   }

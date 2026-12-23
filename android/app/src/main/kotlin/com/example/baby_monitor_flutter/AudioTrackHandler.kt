@@ -3,11 +3,13 @@ package com.dsa.babycam_monitor
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.util.Log
 
 class AudioTrackHandler {
 
     private var audioTrack:
         AudioTrack? = null
+    private var lastUnderrunCount = 0
 
     fun start() {
 
@@ -28,6 +30,8 @@ class AudioTrackHandler {
                 32768
             )
 
+        lastUnderrunCount = 0
+        
         audioTrack =
             AudioTrack(
 
@@ -58,15 +62,35 @@ class AudioTrackHandler {
         audioTrack = null
     }
 
-    fun write(
-        data: ByteArray
-    ) {
+    fun write(data: ByteArray) {
+        val track = audioTrack ?: return
 
-        audioTrack?.write(
-            data,
-            0,
-            data.size,
-            AudioTrack.WRITE_BLOCKING
-        )
+        var offset = 0
+
+        while (offset < data.size) {
+            val written = track.write(
+                data,
+                offset,
+                data.size - offset,
+                AudioTrack.WRITE_BLOCKING
+            )
+
+            if (written <= 0) {
+                Log.e("BabyAudio", "Write failed: $written")
+                return
+            }
+
+            offset += written
+        }
+
+        val underruns = track.underrunCount
+
+        if (underruns != lastUnderrunCount) {
+            Log.w(
+                "BabyAudio",
+                "Underruns: $lastUnderrunCount -> $underruns"
+            )
+            lastUnderrunCount = underruns
+        }
     }
 }
