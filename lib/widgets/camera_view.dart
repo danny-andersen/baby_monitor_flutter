@@ -44,8 +44,20 @@ class _CameraViewState extends State<CameraView> {
           },
 
           onHttpError: (error) {
-            debugPrint("Camera HTTP error: $error");
-            _reportFailure();
+            final statusCode = error.response?.statusCode;
+            final requestUrl = error.request?.uri.toString();
+
+            debugPrint(
+              "Camera HTTP error: "
+              "status=$statusCode "
+              "url=$requestUrl",
+            );
+
+            // Only treat an error on the main camera URL
+            // as a failure of the entire camera view.
+            if (requestUrl == widget.url) {
+              _reportFailure();
+            }
           },
         ),
       );

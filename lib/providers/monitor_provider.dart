@@ -56,6 +56,7 @@ class MonitorProvider extends ChangeNotifier {
   bool showWifiSetupWarning = false;
   int cameraRefreshCounter = 0;
   bool _cameraReloadPending = false;
+  DateTime? _lastCameraRestart;
 
   final PreferencesService preferences = PreferencesService();
 
@@ -286,6 +287,16 @@ class MonitorProvider extends ChangeNotifier {
 
       if (available) {
         if (!cameraUp || _cameraReloadPending) {
+          final now = DateTime.now();
+
+          if (_lastCameraRestart != null &&
+              now.difference(_lastCameraRestart!) <
+                  const Duration(seconds: 5)) {
+            return;
+          }
+
+          _lastCameraRestart = now;
+
           debugPrint("Camera recovered - recreating WebView");
 
           cameraRefreshCounter++;
