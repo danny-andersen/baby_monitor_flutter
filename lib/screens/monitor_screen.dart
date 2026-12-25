@@ -129,7 +129,7 @@ class _MonitorViewState extends State<_MonitorView>
     return CameraErrorWidget(
       status: monitor.cameraStatus.isEmpty
           ? "Connecting to remote device\n\nPlease wait..."
-          : "Video feed ${monitor.cameraStatus}\n\nRetrying...",
+          : "${monitor.cameraStatus}",
     );
   }
 
